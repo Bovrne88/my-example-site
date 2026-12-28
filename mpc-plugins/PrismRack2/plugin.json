@@ -1,0 +1,25 @@
+{
+  "name": "Prism Rack 2",
+  "manufacturer": "Brito Worx",
+  "version": "1.0.0",
+  "sdk-version": "1.2",
+  "format": "vst2",
+  "kind": "effect",
+  "uid": "BfyS",
+  "numInputs": 2,
+  "numOutputs": 2,
+  "category": "Effect",
+  "shortName": "Prism Rack 2",
+  "knobs": [
+    { "parameter": 0, "label": "Gain" },
+    { "parameter": 1, "label": "Tone" },
+    { "parameter": 2, "label": "Mix" }
+  ],
+  "shiftKnobs": [],
+  "file32": "VST/prism-rack-2-arm32.so",
+  "file64": "VST/prism-rack-2-arm64.so",
+  "description": "Prism Rack 2: a gain / tone / mix effect for the MPC. Describe your plugin here.",
+  "author": "Brito Worx",
+  "url": "",
+  "license": "MIT"
+}
