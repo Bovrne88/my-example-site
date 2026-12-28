@@ -1,15 +1,14 @@
 // space.h - HALO, the SPACE pedal. Every effect here outputs echoes only (no dry).
 // SPDX-License-Identifier: MIT
 //
-//   BUCKET   bucket-brigade echo: darker and rougher the longer the time
-//   TAPE     three-head tape echo with head bump, saturation and a lazy motor
-//   HALL     modulated 8-line reverb, half a second to endless
-//   LAYERS   grabs what you play and stacks repeating layers of it
-//   REVERSE  plays you backwards
+//   BUCKET   dark analogue-style echo; the last of Amount runs away
+//   TAPE     bright, worn echo; Drift makes the repeats fall apart
+//   HALL     Time blends through five spaces, chamber to cloud; Amount = dry to wet; Drift bends it
+//   LAYERS   a loop you can scratch: turning Time plays it at double or half speed while it settles,
+//            and what you hear is written back into it. Drift throws in double-speed repeats
+//   REVERSE  Time = speed, half to double, normal in the middle; Amount = dry to wet
 //
-// Main control = Time (or room size). Behaviour control = Drift: how far pitch
-// and timing wander. Amount = feedback / decay / number of layers; the last few
-// percent run away on purpose, held by the saturators.
+// Main control = Time. Behaviour control = Drift.
 #ifndef PR2_SPACE_H
 #define PR2_SPACE_H
 #include "fx/effect.h"
@@ -33,7 +32,7 @@ public:
         gl_ = onePole(std::max(4.0f, e.glide * 400.0f), sr_);
         fb_ = a < 0.93f ? a * 1.03f : 0.958f + (a - 0.93f) * 1.6f;
         // more stages of clock = less treble per second of delay
-        const float fc = clampv(3000.0f * std::pow(0.25f / s, 0.42f), 1100.0f, 7200.0f);
+        const float fc = clampv(3000.0f * std::pow(0.25f / s, 0.42f) * (1.0f - 0.35f * drift), 900.0f, 7200.0f);
         for (auto& c : c_) { c.in.set(fc * 1.25f, 0.62f, sr_); c.out.set(fc, 0.8f, sr_); c.hp.hz(75.0f, sr_); }
         lfo_.control(0.55f, 0.6f, sr_, n, false, 0);
         wob_ = drift * drift * 0.0042f * sr_ * lfo_.depth;
@@ -52,6 +51,7 @@ public:
             L[i] = l; R[i] = r;
         }
     }
+    bool mainText(float v, const FxEnv& e, char* o, size_t n) const override { timeText(v, e, o, n); return true; }
 private:
     struct Ch { Svf in, out; HP1 hp; Env ec, ee; Ch() { ec.a = ee.a = 0.02f; ec.r = ee.r = 0.0009f; } };
     // 2:1 compander around the noisy line, tracked separately on each side like the real thing
@@ -73,19 +73,20 @@ public:
     void bind(Arena& a) override { for (auto& d : d_) d.bind(a, kEchoMem * sr_); }
     bool tails() const override { return true; }
     bool additive() const override { return true; }
-    void reset() override { for (auto& d : d_) d.clear(); for (auto& c : c_) c = Ch(); wow_.seed(97); flut_.seed(98); w_.seed(99); t_ = -1; mod_ = 0; }
+    void reset() override { for (auto& d : d_) d.clear(); for (auto& c : c_) c = Ch(); wow_.seed(97); flut_.seed(98); w_.seed(99); wear_.seed(100); lift_ = liftT_ = 1; t_ = -1; mod_ = 0; }
     void control(float a, float time, float drift, const FxEnv& e, int n) override
     {
         want_ = std::min(timeOf(time, e), 2.95f) * sr_; if (t_ < 0) t_ = want_;
         gl_ = onePole(std::max(30.0f, e.glide * 900.0f), sr_);          // a motor changes speed slowly
-        fb_ = a < 0.93f ? a * 1.02f : 0.95f + (a - 0.93f) * 1.5f;
-        if (!e.on) fb_ = std::min(fb_, 0.60f);               // three heads add up
+        fb_ = a < 0.93f ? a * 1.05f : 0.977f + (a - 0.93f) * 1.6f;
+        if (!e.on) fb_ = std::min(fb_, 0.80f);
         const float d = 0.12f + 0.88f * drift;
         wow_.control(0.7f, 0.5f, sr_, n, false, 0); flut_.control(7.3f, 0.7f, sr_, n, false, 0);
         wa_ = 0.0016f * d * d * sr_; fa_ = 0.00009f * d * sr_;
         rnd_ = w_.step(1.3f, sr_, n) * 0.0014f * d * d * sr_;
-        for (auto& c : c_) { c.lp.set(5200.0f - 2300.0f * drift, 0.68f, sr_); c.bump.set(105.0f, 0.9f, sr_); c.hp.hz(85.0f, sr_); }
+        for (auto& c : c_) { c.lp.set(7600.0f - 4300.0f * drift * (0.75f + 0.25f * wear_.step(1.9f, sr_, n)), 0.70f, sr_); c.bump.set(105.0f, 0.9f, sr_); c.hp.hz(85.0f, sr_); }
         sm_ = onePole(8.0f, sr_);
+        liftT_ = 1.0f - 0.75f * drift * clampv(wear_.a * 1.6f - 0.35f, 0.0f, 1.0f);   // patches where the oxide has gone
     }
     void process(float* L, float* R, int n) override
     {
@@ -94,14 +95,13 @@ public:
             t_ += gl_ * (want_ - t_);
             mod_ += sm_ * (rnd_ - mod_);
             const float m = 2.0f + 2.2f * wa_ + wa_ * sin01(wow_.tick()) + fa_ * sin01(flut_.tick()) + mod_;
-            // the last head is the set time; the earlier ones fill in the rhythm and widen the picture
-            const float h3l = d_[0].cub(t_ + m), h3r = d_[1].cub(t_ + m);
-            const float h2 = d_[0].lin(t_ * 0.6667f + m), h1 = d_[1].lin(t_ * 0.3333f + m);
-            const float l = h3l + 0.30f * h2, r = h3r + 0.24f * h1;
-            write(0, L[i] + fb_ * h3l, c_[0]); write(1, R[i] + fb_ * h3r, c_[1]);
+            const float l = d_[0].cub(t_ + m), r = d_[1].cub(t_ * 1.0015f + m);      // the head sits a hair crooked
+            lift_ += sm_ * 4.0f * (liftT_ - lift_);
+            write(0, L[i] + fb_ * l * lift_, c_[0]); write(1, R[i] + fb_ * r * lift_, c_[1]);
             L[i] = l * 0.95f; R[i] = r * 0.95f;
         }
     }
+    bool mainText(float v, const FxEnv& e, char* o, size_t n) const override { timeText(v, e, o, n); return true; }
 private:
     struct Ch { Svf lp, bump; HP1 hp; };
     void write(int k, float x, Ch& c)
@@ -110,8 +110,8 @@ private:
         v += 0.35f * c.bump.bp(v);
         d_[k].write(c.lp.lp((sat(v * 1.25f + 0.05f) - 0.0499376169f) * 0.82f));   // minus sat(0.05): silence in, silence out
     }
-    Delay d_[2]; Ch c_[2]; DriftLfo wow_, flut_; Wander w_;
-    float t_ = -1, want_ = 10000, gl_ = 0.0001f, fb_ = 0, wa_ = 0, fa_ = 0, rnd_ = 0, mod_ = 0, sm_ = 0.01f;
+    Delay d_[2]; Ch c_[2]; DriftLfo wow_, flut_; Wander w_, wear_;
+    float lift_ = 1, liftT_ = 1, t_ = -1, want_ = 10000, gl_ = 0.0001f, fb_ = 0, wa_ = 0, fa_ = 0, rnd_ = 0, mod_ = 0, sm_ = 0.01f;
 };
 
 class Hall : public Effect
@@ -140,24 +140,35 @@ public:
         for (int i = 0; i < 4; ++i) lfo_[i].seed(113u + 5u * (uint32_t)i);
         in_.reset(); hp_.reset();
     }
-    static float decay(float a) { return a > 0.985f ? 120.0f : expMap(a, 0.5f, 24.0f); }
-    void control(float a, float time, float drift, const FxEnv& e, int n) override
+    struct Room { float size, t60, damp, pre, low; };
+    static Room room(float t)                                          // five spaces, and everything between them
     {
-        const float size = 0.42f + 1.25f * time, t60 = e.on ? decay(a) : std::min(decay(a), 7.0f);   // an endless hall ends when you switch it off
-        preD_ = (0.004f + 0.11f * time * time) * sr_;
+        static const Room z[5] = {{0.30f, 0.38f, 4600.0f, 2.0f, 230.0f}, {0.50f, 0.95f, 6800.0f, 7.0f, 150.0f}, {0.82f, 2.3f, 8800.0f, 16.0f, 110.0f},
+                                  {1.20f, 5.5f, 6400.0f, 30.0f, 90.0f}, {1.68f, 24.0f, 4300.0f, 48.0f, 80.0f}};
+        const float x = clampv(t, 0.0f, 1.0f) * 4.0f; const int k = std::min(3, (int)x); const float f = smooth01(x - (float)k);
+        const Room &a = z[k], &b = z[k + 1];
+        return {lerp(a.size, b.size, f), a.t60 * exp2f_(fastLog2(b.t60 / a.t60) * f), lerp(a.damp, b.damp, f), lerp(a.pre, b.pre, f), lerp(a.low, b.low, f)};
+    }
+    static float decay(float t) { return room(t).t60; }
+    void blend(float a, float& wet, float& dry) const override { wet = sin01(0.25f * a); dry = sin01(0.25f + 0.25f * a); }
+    void control(float, float time, float drift, const FxEnv& e, int n) override
+    {
+        const Room q = room(time);
+        const float t60 = e.on ? q.t60 : std::min(q.t60, 7.0f);        // a cloud drifts off when you switch it off
+        preD_ = q.pre * 0.001f * sr_;
+        hi_[0].hz(q.damp, sr_); lo_[0].hz(120.0f, sr_);
         for (int i = 0; i < N; ++i)
         {
-            const float t = len(i) * size * sr_;
+            const float t = len(i) * q.size * sr_;
             if (at_[i] < 0) at_[i] = t;
             step_[i] = clampv((t - at_[i]) / (float)n, -0.25f, 0.25f);   // turning Time bends the tail instead of cutting it
             g_[i] = db(-60.0f * t / (t60 * sr_));
-            hi_[i].hz(clampv(6800.0f - 2600.0f * time, 2500.0f, 9000.0f), sr_);
-            lo_[i].hz(140.0f, sr_);
+            hi_[i].a = hi_[0].a; lo_[i].a = lo_[0].a;
         }
-        for (int i = 0; i < 4; ++i) lfo_[i].control(0.33f + 0.19f * (float)i, 0.5f, sr_, n, false, 0);
-        mod_ = (0.00012f + 0.0011f * drift * drift + 0.0002f * drift) * sr_;
-        in_.hz(8500.0f, sr_); hp_.hz(110.0f, sr_);
-        out_ = 0.62f / std::sqrt(0.6f + 0.18f * std::min(t60, 12.0f));
+        for (int i = 0; i < 4; ++i) lfo_[i].control(0.33f + 0.19f * (float)i + 0.5f * drift, 0.5f, sr_, n, false, 0);
+        mod_ = (0.00012f + 0.0021f * drift * drift + 0.0003f * drift) * sr_;
+        in_.hz(9500.0f, sr_); hp_.hz(q.low, sr_);
+        out_ = 0.62f / std::sqrt(0.42f + 0.18f * std::min(t60, 12.0f));
     }
     // Every line is longer than a block, so a whole block can be read, mixed and written line by line.
     void process(float* L, float* R, int n) override
@@ -207,7 +218,11 @@ public:
             R[s] = (o[1][s] + o[3][s] * 0.8f - o[4][s] * 0.6f + o[7][s] * 0.9f) * u;
         }
     }
-    void amountText(float v, char* o, size_t n) const override { const float t = decay(v); if (t > 100) std::snprintf(o, n, "ENDLESS"); else std::snprintf(o, n, t < 10 ? "%.1f s" : "%.0f s", (double)t); }
+    bool mainText(float v, const FxEnv&, char* o, size_t n) const override
+    {
+        static const char* const z[5] = {"CHAMBER", "ROOM", "PLATE", "HALL", "CLOUD"};
+        std::snprintf(o, n, "%s", z[clampv((int)(v * 4.0f + 0.5f), 0, 4)]); return true;
+    }
 private:
     static float len(int i) { static const float t[N] = {0.0331f, 0.0373f, 0.0419f, 0.0467f, 0.0523f, 0.0571f, 0.0619f, 0.0677f}; return t[i]; }
     static float ap(int i) { static const float t[4] = {0.0047f, 0.0036f, 0.0127f, 0.0093f}; return t[i]; }
@@ -215,115 +230,102 @@ private:
     float at_[N] = {}, step_[N] = {}, g_[N] = {}, preD_ = 100, mod_ = 4, out_ = 0.5f;
 };
 
-// Three players read chunks of the recent past. Each takes a fresh chunk only when its
-// repeats have run out, so phrases pile up and dissolve into one another.
 class Layers : public Effect
 {
 public:
-    float memory(float sr) const override { return 2.0f * (float)Delay::need(kEchoMem * 2.0f * sr); }
-    void bind(Arena& a) override { for (auto& d : d_) d.bind(a, kEchoMem * 2.0f * sr_); }
+    float memory(float sr) const override { return 2.0f * (float)Delay::need(kEchoMem * sr); }
+    void bind(Arena& a) override { for (auto& d : d_) d.bind(a, kEchoMem * sr_); }
     bool tails() const override { return true; }
     bool additive() const override { return true; }
-    void reset() override { for (auto& d : d_) d.clear(); rng_.seed(0xC0117A9E); w_.seed(131); for (int i = 0; i < kP; ++i) { p_[i] = Pl(); } since_ = 0; next_ = 0; wob_ = 0; for (auto& l : lp_) l.reset(); energy_ = 0; }
+    void reset() override { for (auto& d : d_) d.clear(); rng_.seed(0xC0117A9E); w_.seed(131); for (auto& l : lp_) l.reset(); for (auto& h : hp_) h.reset(); t_ = -1; v_ = 0; sm_ = wob_ = 0; dbl_ = false; left_ = 0; xf_ = 0; }
     void control(float a, float time, float drift, const FxEnv& e, int n) override
     {
-        len_ = clampv(timeOf(time, e), 0.05f, 1.45f) * sr_;
-        reps_ = 1.0f + 11.0f * a * a;
-        decay_ = std::pow(0.12f, 1.0f / (reps_ + 0.6f));
-        drift_ = drift;
-        wob_ = drift * drift * 0.0035f * sr_ * w_.step(0.6f, sr_, n);
-        for (auto& l : lp_) l.hz(6500.0f, sr_);
+        want_ = clampv(timeOf(time, e), 0.03f, 1.9f) * sr_; if (t_ < 0) t_ = want_;
+        fb_ = a < 0.92f ? a * 1.05f : 0.966f + (a - 0.92f) * 1.5f; if (!e.on) fb_ = std::min(fb_, 0.80f);
+        wob_ = (0.0002f + 0.0042f * drift * drift) * sr_ * (1.0f + w_.step(0.55f + drift, sr_, n));
+        odd_ = 0.7f * drift;
+        for (auto& l : lp_) l.hz(8200.0f - 2600.0f * drift, sr_);
+        for (auto& h : hp_) h.hz(70.0f, sr_);
+        k_ = 1.0f / (0.008f * sr_); sv_ = onePole(3.0f, sr_); xl_ = (int)(0.006f * sr_);
     }
     void process(float* L, float* R, int n) override
     {
         for (int i = 0; i < n; ++i)
         {
-            d_[0].write(L[i]); d_[1].write(R[i]);
-            energy_ += 0.0004f * (std::fabs(L[i]) + std::fabs(R[i]) - energy_);
             sm_ += 0.002f * (wob_ - sm_);
-            if (++since_ >= (int)(len_ * (1.0f / 3.0f) * (float)(kP - 1)))      // stagger the players
+            if (--left_ <= 0)                                              // the loop comes round
             {
-                since_ = 0;
-                Pl& q = p_[next_];
-                if (!q.on && energy_ > 0.0006f) { start(q); next_ = (next_ + 1) % kP; }
-                else for (int k = 0; k < kP; ++k) if (!p_[k].on && energy_ > 0.0006f) { start(p_[k]); next_ = (k + 1) % kP; break; }
+                left_ = std::max(64, (int)t_); at_ = 0; len_ = t_;
+                dbl_ = rng_.uni() < odd_ && std::fabs(t_ - want_) < 2.0f && t_ > 0.04f * sr_;
             }
-            float l = 0, r = 0;
-            for (Pl& q : p_)
+            float age = t_, old = 0;
+            if (dbl_)                                                      // the last phrase twice at double speed; it ends exactly where the loop goes on
             {
-                if (!q.on) continue;
-                const float t = q.pos / q.len;                                  // 0..1 through this repeat
-                const float ed = std::min(1.0f, std::min(q.pos, q.len - q.pos) / (0.012f * sr_));
-                // the write head keeps moving; `age` holds the chunk still under it
-                const float where = q.rate > 0 ? q.pos * q.rate : q.len * -q.rate - q.pos * -q.rate;
-                const float at = q.age + q.span - where + 3.0f + sm_ + std::fabs(wob_);
-                const float g = q.g * smooth01(ed);
-                const float a = d_[0].cub(at) * g, b = d_[1].cub(at) * g;
-                l += a * q.pl + b * (1 - q.pr) * 0.4f; r += b * q.pr + a * (1 - q.pl) * 0.4f;
-                (void)t;
-                q.age += 1.0f; q.pos += 1.0f;
-                if (q.pos >= q.len)
-                {
-                    q.pos = 0; q.g *= decay_;
-                    if (q.g < 0.11f || q.age + q.span > d_[0].maxDelay() - 2000.0f) q.on = false;
-                }
+                const float s = (float)at_; const int half = (int)(0.5f * len_);
+                if (at_ == half) xf_ = xl_;
+                age = at_ < half ? len_ - s : 2.0f * len_ - s; old = std::max(2.0f, len_ - s);
+                if (++at_ >= (int)len_) { dbl_ = false; left_ = 0; }
             }
-            L[i] = lp_[0].process(l) * 1.05f; R[i] = lp_[1].process(r) * 1.05f;
+            else
+            {
+                // Time was turned: the head runs at up to double or down to half speed until the loop fits
+                v_ += sv_ * (clampv((t_ - want_) * k_, -0.5f, 1.0f) - v_); t_ -= v_;
+            }
+            float l = d_[0].cub(age + sm_ + 3.0f), r = d_[1].cub(age + sm_ + 3.0f);
+            if (xf_ > 0) { const float w = smooth01((float)xf_ / (float)xl_); --xf_; l = lerp(l, d_[0].cub(old + sm_ + 3.0f), w); r = lerp(r, d_[1].cub(old + sm_ + 3.0f), w); }
+            const float fl = lp_[0].process(hp_[0].process(l)), fr = lp_[1].process(hp_[1].process(r));
+            d_[0].write(L[i] + sat(fb_ * (0.75f * fl + 0.25f * fr))); d_[1].write(R[i] + sat(fb_ * (0.75f * fr + 0.25f * fl)));
+            L[i] = l; R[i] = r;
         }
     }
-    void amountText(float v, char* o, size_t n) const override { std::snprintf(o, n, "%.0f REPS", (double)(1.0f + 11.0f * v * v)); }
+    bool mainText(float v, const FxEnv& e, char* o, size_t n) const override { timeText(v, e, o, n); return true; }
 private:
-    static constexpr int kP = 3;
-    struct Pl { bool on = false; float pos = 0, len = 1, span = 1, age = 0, g = 0, rate = 1, pl = 1, pr = 1; };
-    void start(Pl& q)
-    {
-        q.on = true; q.pos = 0; q.age = 0; q.g = 1.0f; q.len = len_;
-        const float r = rng_.uni(), odd = 0.62f * drift_;                       // Drift invites reversed and octave layers
-        q.rate = r < odd * 0.40f ? -1.0f : (r < odd * 0.72f ? 2.0f : (r < odd ? 0.5f : 1.0f));
-        if (q.rate == 2.0f && len_ * 2.0f > d_[0].maxDelay() * 0.45f) q.rate = 1.0f;
-        q.span = q.len * std::fabs(q.rate);
-        const float pan = rng_.bi() * 0.8f; q.pl = std::min(1.0f, 1.0f - pan); q.pr = std::min(1.0f, 1.0f + pan);
-    }
-    Delay d_[2]; Pl p_[kP]; Rng rng_; Wander w_; LP1 lp_[2];
-    float len_ = 20000, reps_ = 1, decay_ = 0.5f, drift_ = 0, wob_ = 0, sm_ = 0, energy_ = 0; int since_ = 0, next_ = 0;
+    Delay d_[2]; Rng rng_; Wander w_; LP1 lp_[2]; HP1 hp_[2];
+    float want_ = 20000, t_ = -1, v_ = 0, k_ = 0.003f, sv_ = 0.01f, fb_ = 0, wob_ = 0, sm_ = 0, odd_ = 0, len_ = 1; int left_ = 0, at_ = 0, xf_ = 0, xl_ = 264; bool dbl_ = false;
 };
 
 class Reverse : public Effect
 {
 public:
-    float memory(float sr) const override { return 2.0f * (float)Delay::need(2.0f * kEchoMem * sr); }
-    void bind(Arena& a) override { for (auto& d : d_) d.bind(a, 2.0f * kEchoMem * sr_); }
+    float memory(float sr) const override { return 2.0f * (float)Delay::need(3.0f * kMaxLen * sr + 2000.0f); }
+    void bind(Arena& a) override { for (auto& d : d_) d.bind(a, 3.0f * kMaxLen * sr_ + 2000.0f); }
     bool tails() const override { return true; }
     bool additive() const override { return true; }
-    void reset() override { for (auto& d : d_) d.clear(); w_.seed(151); at_ = 0; len_ = 0; fl_ = fr_ = 0; for (auto& l : lp_) l.reset(); sm_ = 0; wob_ = 0; }
-    void control(float a, float time, float drift, const FxEnv& e, int n) override
+    void reset() override { for (auto& d : d_) d.clear(); w_.seed(151); at_ = 0; len_ = 0; fl_ = fr_ = 0; for (auto& l : lp_) l.reset(); sm_ = 0; wob_ = 0; r_ = -1; }
+    static float speed(float t) { const float x = clampv(t, 0.0f, 1.0f) * 2.0f - 1.0f; return exp2f_((x < 0 ? -1.0f : 1.0f) * std::max(0.0f, std::fabs(x) - 0.06f) / 0.94f); }
+    void blend(float a, float& wet, float& dry) const override { wet = sin01(0.25f * a); dry = sin01(0.25f + 0.25f * a); }
+    void control(float, float time, float drift, const FxEnv& e, int n) override
     {
-        want_ = ((int)(clampv(timeOf(time, e), 0.05f, 2.8f) * sr_)) & ~1;
-        if (!len_) len_ = want_;
-        fb_ = e.on ? 0.94f * a : std::min(0.94f * a, 0.75f);
-        wob_ = (drift * drift) * 0.006f * sr_ * w_.step(0.8f, sr_, n);
+        float b = 60.0f / e.bpm; while (b > kMaxLen) b *= 0.5f;            // phrases one beat long: Tap sets them
+        want_ = ((int)(b * sr_)) & ~1; if (!len_) len_ = want_;
+        const float r = speed(time); if (r_ < 0) r_ = r;
+        dr_ = clampv((r - r_) / (float)n, -0.00002f, 0.00002f);
+        fb_ = 0.28f;
+        wob_ = (drift * drift) * 0.007f * sr_ * w_.step(0.9f, sr_, n);
         for (auto& l : lp_) l.hz(7000.0f, sr_);
     }
     void process(float* L, float* R, int n) override
     {
         for (int i = 0; i < n; ++i)
         {
-            sm_ += 0.0015f * (wob_ - sm_);
-            const float T = (float)len_, a = (float)at_;
+            sm_ += 0.0015f * (wob_ - sm_); r_ += dr_;
+            const float T = (float)len_, a = (float)at_, k = 1.0f + r_;    // age grows by one for the clock and by the speed for the tape
             float b = a + 0.5f * T; if (b >= T) b -= T;
-            const float s = sin01(0.5f * a / T), g = s * s, w = 0.006f * sr_ + sm_;
-            const float l = g * d_[0].cub(2 * a + 2 + w) + (1 - g) * d_[0].cub(2 * b + 2 + w);
-            const float r = g * d_[1].cub(2 * a + 2 + w) + (1 - g) * d_[1].cub(2 * b + 2 + w);
+            const float s = sin01(0.5f * a / T), g = s * s, w = 0.008f * sr_ + sm_;
+            const float l = g * d_[0].cub(k * a + 2 + w) + (1 - g) * d_[0].cub(k * b + 2 + w);
+            const float r = g * d_[1].cub(k * a + 2 + w) + (1 - g) * d_[1].cub(k * b + 2 + w);
             d_[0].write(L[i] + sat(fl_ * fb_)); d_[1].write(R[i] + sat(fr_ * fb_));
             fl_ = lp_[0].process(l); fr_ = lp_[1].process(r);
-            L[i] = l * 1.1f; R[i] = r * 1.1f;
+            L[i] = l * 1.15f; R[i] = r * 1.15f;
             if (++at_ >= len_) at_ = 0;
             // a new length is only taken while this head is silent and the other is resynchronised
             if (at_ == 0 && len_ != want_) { len_ = want_; }
         }
     }
+    bool mainText(float v, const FxEnv&, char* o, size_t n) const override { const float x = speed(v); if (std::fabs(x - 1.0f) < 0.005f) std::snprintf(o, n, "NORMAL"); else std::snprintf(o, n, "x %.2f", (double)x); return true; }
 private:
-    Delay d_[2]; Wander w_; LP1 lp_[2]; int at_ = 0, len_ = 0, want_ = 20000; float fb_ = 0, fl_ = 0, fr_ = 0, wob_ = 0, sm_ = 0;
+    static constexpr float kMaxLen = 1.2f;
+    Delay d_[2]; Wander w_; LP1 lp_[2]; int at_ = 0, len_ = 0, want_ = 20000; float fb_ = 0, fl_ = 0, fr_ = 0, wob_ = 0, sm_ = 0, r_ = -1, dr_ = 0;
 };
 
 } // namespace pr2

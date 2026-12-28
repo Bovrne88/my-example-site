@@ -67,7 +67,7 @@ static void wav(const std::string& f, const std::vector<float>& d)
     fwrite("RIFF", 1, 4, o); u4(36 + n); fwrite("WAVEfmt ", 1, 8, o); u4(16); u2(1); u2(2); u4(44100); u4(176400); u2(4); u2(16); fwrite("data", 1, 4, o); u4(n);
     for (float x : d) u2((uint16_t)(int16_t)std::lround(clampv(x, -1.0f, 1.0f) * 32767)); fclose(o);
 }
-static const char* kN[4][5] = {{"DRIVE", "SILK", "FUZZ", "WAIL", "SWELL"}, {"DOUBLE", "VIBRATO", "PHASER", "TREMOLO", "PITCH"}, {"BUCKET", "TAPE", "HALL", "LAYERS", "REVERSE"}, {"FILTER", "SQUASH", "CASSETTE", "BROKEN", "STATIC"}};
+static const char* kN[4][5] = {{"DRIVE", "SILK", "FUZZ", "WAIL", "SWELL"}, {"DOUBLE", "VIBRATO", "PHASER", "TREMOLO", "PITCH"}, {"BUCKET", "TAPE", "HALL", "LAYERS", "REVERSE"}, {"FILTER", "PRESS", "FOURTRACK", "FAULTY", "STATIC"}};
 
 static void fx(int m)
 {
@@ -176,19 +176,34 @@ static void accuracy()
     auto click = [](long at) { return [=](long t) { return t >= at && t < at + 8 ? 0.5f : 0.0f; }; };
     for (int st : {-12, -5, 7, 12})
     {
-        Rig r; r.only(1, 4, 50 + st * 100.0f / 24, 0, 0); const auto o = play(r, 2.0f, sine(440, 0.3f)); const double want = 440 * std::pow(2, st / 12.0); double best = 0, bv = 0;
+        Rig r; r.only(1, 4, 100, 50 + st * 100.0f / 24, 0); const auto o = play(r, 2.0f, sine(440, 0.3f)); const double want = 440 * std::pow(2, st / 12.0); double best = 0, bv = 0;
         for (double c = -40; c <= 40; c += 2) { const float v = tone(o, 30000, 44100, want * std::pow(2, c / 1200)); if (v > bv) { bv = v; best = c; } }
         std::snprintf(b, sizeof b, "PITCH %+d ST lands %+.0f cents off", st, best); check(std::fabs(best) <= 20, b);
     }
-    for (int f : {0, 1, 4}) for (float knob : {45.0f, 70.0f})
+    for (int f : {0, 1, 3}) for (float knob : {45.0f, 70.0f})
     {
-        Rig r; r.p.set(kOutput, 0); r.only(2, f, 0, knob, 0); FxEnv e; const float want = f == 4 ? 0 : timeOf(knob * 0.01f, e); const auto o = play(r, 2.0f, click(8000)); size_t at = 0; float m = 0; for (size_t i = 8000; i < o.size() / 2; ++i) if (std::fabs(o[i * 2]) > m) { m = std::fabs(o[i * 2]); at = i; }
-        const float got = (float)(at - 8000) / SR; if (f == 4) continue; std::snprintf(b, sizeof b, "%s time says %.0f ms, first echo at %.0f ms", kN[2][f], (double)want * 1000, (double)got * 1000); check(std::fabs(got - want) < 0.012f, b);
+        Rig r; r.p.set(kOutput, 0); r.only(2, f, 0, knob, 0); FxEnv e; const float want = timeOf(knob * 0.01f, e); const auto o = play(r, 2.0f, click(8000)); size_t at = 0; float m = 0; for (size_t i = 8000; i < o.size() / 2; ++i) if (std::fabs(o[i * 2]) > m) { m = std::fabs(o[i * 2]); at = i; }
+        const float got = (float)(at - 8000) / SR; std::snprintf(b, sizeof b, "%s time says %.0f ms, first echo at %.0f ms", kN[2][f], (double)want * 1000, (double)got * 1000); check(std::fabs(got - want) < 0.012f, b);
     }
-    for (float a : {35.0f, 60.0f})
+    for (float knob : {0.0f, 50.0f, 100.0f})
     {
-        Rig r; r.only(2, 2, a, 55, 10); Rng g; const auto o = play(r, 7.0f, [&](long t) { return t < 22050 ? 0.3f * g.bi() : 0.0f; }); std::vector<float> e; for (size_t w = 24000; w + 2205 < o.size() / 2; w += 2205) { double s = 0; for (size_t i = 0; i < 2205; ++i) s += sq(o[(w + i) * 2]); e.push_back(10 * std::log10((float)s / 2205 + 1e-14f)); }
-        size_t i0 = 2, i1 = i0; while (i1 + 1 < e.size() && e[i1] > e[i0] - 30) ++i1; const float t60 = 60.0f / (e[i0] - e[i1]) * (float)(i1 - i0) * 0.05f, want = Hall::decay(a * 0.01f); std::snprintf(b, sizeof b, "HALL decay says %.1f s, measured %.1f s", (double)want, (double)t60); check(t60 > want * 0.6f && t60 < want * 1.3f, b);
+        Rig r; r.only(1, 0, 40, knob, 0); const auto o = play(r, 1.0f, click(8000)); size_t at = 0; float m = 0; for (size_t i = 8200; i < o.size() / 2; ++i) if (std::fabs(o[i * 2]) > m) { m = std::fabs(o[i * 2]); at = i; }
+        const float got = (float)(at - 8000) / SR, want = Double::late(knob * 0.01f); std::snprintf(b, sizeof b, "DOUBLE says %.0f ms late, measured %.0f ms", (double)want * 1000, (double)got * 1000); check(std::fabs(got - want) < 0.007f, b);
+    }
+    for (float t : {0.0f, 25.0f, 50.0f, 75.0f})
+    {
+        Rig r; r.only(2, 2, 100, t, 0, 50); Rng g; const auto o = play(r, 9.0f, [&](long k) { return k < 22050 ? 0.3f * g.bi() : 0.0f; }); std::vector<float> e; for (size_t w = 23500; w + 1102 < o.size() / 2; w += 1102) { double s = 0; for (size_t i = 0; i < 1102; ++i) s += sq(o[(w + i) * 2]); e.push_back(10 * std::log10((float)s / 1102 + 1e-14f)); }
+        size_t i0 = 1, i1 = i0; while (i1 + 1 < e.size() && e[i1] > e[i0] - 25) ++i1; const float t60 = 60.0f / (e[i0] - e[i1]) * (float)(i1 - i0) * 0.025f, want = Hall::decay(t * 0.01f); std::snprintf(b, sizeof b, "HALL at %.0f%%: designed for %.1f s, measured %.1f s", (double)t, (double)want, (double)t60); check(t60 > want * 0.5f && t60 < want * 1.4f, b);
+    }
+    for (float t : {0.0f, 50.0f, 100.0f})                                    // backwards at half, normal and double speed: a tone lands an octave down, level, up
+    {
+        Rig r; r.only(2, 4, 100, t, 0, 50); const auto o = play(r, 3.0f, sine(880, 0.3f)); const double want = 880 * (double)Reverse::speed(t * 0.01f); const float on = tone(o, 60000, 16384, want), off = tone(o, 60000, 16384, want * 1.3); std::snprintf(b, sizeof b, "REVERSE at %.0f%%: 880 Hz comes back at %.0f Hz (%.0f dB clear)", (double)t, want, (double)(dbf(on) - dbf(off))); check(on > 0.05f && on > off * 8, b);
+    }
+    for (float a : {0.0f, 50.0f, 100.0f})                                    // a phaser has one notch per two stages
+    {
+        Rig r; r.only(1, 2, a, 0, 0); const auto o = play(r, 2.2f, [&](long k) { return k == 44100 ? 0.9f : 0.0f; }); int notches = 0; std::vector<float> h; for (double f = 60; f < 16000; f *= 1.02) { double c = 0, s = 0; for (size_t i = 0; i < 6000; ++i) { const double w = 6.283185307 * f * (double)i / SR, e = std::exp(-(double)i / 700.0) * o[(44100 + i) * 2]; c += e * std::cos(w); s += e * std::sin(w); } h.push_back((float)std::sqrt(c * c + s * s)); }
+        for (size_t i = 3; i + 3 < h.size(); ++i) if (h[i] < h[i - 1] && h[i] <= h[i + 1]) { float hi = 0; for (size_t k = i > 40 ? i - 40 : 0; k < std::min(h.size(), i + 40); ++k) hi = std::max(hi, h[k]); if (h[i] < 0.62f * hi) ++notches; }
+        const int want = (int)(Phaser::stages(a * 0.01f) * 0.5f + 0.5f); std::snprintf(b, sizeof b, "PHASER at %.0f%%: %d stages, %d notches", (double)a, 2 * want, notches); check(std::abs(notches - want) <= 1, b);
     }
     {
         Rig r; r.only(1, 1, 60, 60, 0); const auto o = play(r, 3.0f, sine(1000, 0.3f)); float lo = 1e9f, hi = 0; double prev = -1; for (size_t i = 60000; i + 1 < o.size() / 2; ++i) { const float x = o[i * 2], y = o[i * 2 + 2]; if (x <= 0 && y > 0) { const double t = i + x / (x - y); if (prev > 0) { const float hz = (float)(SR / (t - prev)); lo = std::min(lo, hz); hi = std::max(hi, hz); } prev = t; } }
@@ -200,6 +215,12 @@ static void accuracy()
         Rig r; r.only(0, f, f ? 50 : 80, 50, 60); const double hz = 2637.0; const auto o = play(r, 1.5f, sine(hz, 0.2f)); float worst = 0; for (int k = 3; k < 24; ++k) { double a = std::fmod(k * hz, (double)SR); if (k * hz < SR / 2) continue; if (a > SR / 2) a = SR - a; if (a < 60) continue; worst = std::max(worst, tone(o, 20000, 32768, a)); }
         const float fund = tone(o, 20000, 32768, hz); std::snprintf(b, sizeof b, "%s aliasing %.0f dB below the note", kN[0][f], (double)(dbf(fund) - dbf(worst))); check(dbf(fund) - dbf(worst) > (f ? 38 : 50), b);
     }
+}
+static void gestureTempo()
+{
+    Rig r; r.playing = false; r.run(0.1f); r.p.set(kGRec, 1); for (int i = 0; i <= 50; ++i) { r.p.set(pp(2, kPMix), (float)(i * 2)); r.run(0.02f); } r.p.set(kGRec, 0); r.run(0.05f);
+    int wraps[2] = {}; for (int k = 0; k < 2; ++k) { r.bpm = k ? 240.0f : 120.0f; r.run(0.2f); float last = r.p.get(pp(2, kPMix)); for (int i = 0; i < 400; ++i) { r.run(0.02f); const float v = r.p.get(pp(2, kPMix)); if (v < last - 40) ++wraps[k]; last = v; } }
+    char b[140]; std::snprintf(b, sizeof b, "a gesture follows the song: %d loops in 8 s at 120 BPM, %d at 240 BPM", wraps[0], wraps[1]); check(wraps[0] >= 6 && std::abs(wraps[1] - 2 * wraps[0]) <= 2, b);
 }
 static void presets()
 {
@@ -232,7 +253,7 @@ int main(int c, char** v)
     const std::string a = c > 1 ? v[1] : "all";
     for (int m = 0; m < 4; ++m) if (a == "all" || a == "fx" + std::to_string(m)) fx(m);
     if (a == "all" || a == "clicks") clicks();
-    if (a == "all" || a == "features") features();
+    if (a == "all" || a == "features") { features(); gestureTempo(); }
     if (a == "all" || a == "silence") silence();
     if (a == "all" || a == "accuracy") accuracy();
     if (a == "all" || a == "presets") presets();

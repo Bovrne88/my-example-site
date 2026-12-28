@@ -35,10 +35,10 @@ ACC = [(255, 176, 84), (201, 166, 255), (112, 222, 252), (255, 138, 158)]      #
 ICE, WARM, RED, GREEN, DIM = (150, 226, 255), (255, 206, 120), (255, 74, 66), (92, 236, 128), (138, 152, 162)
 hexc = lambda c, a=255: "%02x%02x%02x%02x" % ((a,) + tuple(c))
 FX = [
-    [("DRIVE", "cleans up when you play soft"), ("SILK", "warmth, level and air"), ("FUZZ", "sputter to octave"), ("WAIL", "resonant, starts to howl"), ("SWELL", "every note fades in")],
-    [("DOUBLE", "a second take beside you"), ("VIBRATO", "shimmer to seasick"), ("PHASER", "six slow stages"), ("TREMOLO", "pulse to hard chop"), ("PITCH", "octave down to octave up")],
-    [("BUCKET", "dark analogue echo"), ("TAPE", "three-head tape echo"), ("HALL", "small room to endless"), ("LAYERS", "loops that pile up"), ("REVERSE", "you, backwards")],
-    [("FILTER", "low pass, open, high pass"), ("SQUASH", "everything loud and pumping"), ("CASSETTE", "worn tape"), ("BROKEN", "a machine that is failing"), ("STATIC", "a station out of reach")],
+    [("DRIVE", "cleans up when you play soft"), ("SILK", "warmth, level and air"), ("FUZZ", "sputter to octave"), ("WAIL", "singing or stabbing filter"), ("SWELL", "every note fades in")],
+    [("DOUBLE", "overdubs, tight to slap-back"), ("VIBRATO", "sine wave to tape warble"), ("PHASER", "two to twelve stages"), ("TREMOLO", "flutter to hard chop"), ("PITCH", "one octave down to one up")],
+    [("BUCKET", "dark analogue echo"), ("TAPE", "bright, worn, wonky echo"), ("HALL", "chamber to endless cloud"), ("LAYERS", "a loop you can scratch"), ("REVERSE", "backwards, half to double speed")],
+    [("FILTER", "tilt, low pass or high pass"), ("PRESS", "squeeze, then overdrive"), ("FOURTRACK", "worn-out cassette recorder"), ("FAULTY", "a motor that is giving up"), ("STATIC", "crackle, lost calls, buzz")],
 ]
 
 

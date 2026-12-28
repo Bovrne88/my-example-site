@@ -35,7 +35,7 @@ public:
     void control(int type, float amount, float main, float drift, float mix, float levelDb, bool on, bool trails, const FxEnv& e, int n)
     {
         want_ = clampv(type, 0, kFx - 1);
-        const float lv = db(levelDb);
+        const float lv = db(levelDb); const bool snap = fresh_;
         if (fresh_)
         {
             if (want_ != cur_) load(want_);
@@ -46,6 +46,8 @@ public:
             if (!on) { idle_ = true; fade_ = 1.0f; }
         }
         a_ += kc_ * (amount - a_); m_ += kc_ * (main - m_); d_ += kc_ * (drift - d_);
+        fx_[cur_]->blend(a_, bwT_, bdT_);
+        if (snap) { bw_ = bwT_; bd_ = bdT_; }
         mixT_ = mix; lvT_ = lv; onT_ = on ? 1.0f : 0.0f;
         trails_ = trails && fx_[cur_]->tails();
         env_ = e; env_.on = on;
@@ -78,17 +80,15 @@ public:
             else { std::memcpy(yl, L, sizeof(float) * (size_t)n); std::memcpy(yr, R, sizeof(float) * (size_t)n); }
             std::memcpy(wl, L, sizeof(float) * (size_t)n); std::memcpy(wr, R, sizeof(float) * (size_t)n);
             f->process(wl, wr, n);
-            const auto wet = [add](float m) { return add ? std::min(1.0f, 2.0f * m) : m; };
-            const auto dry = [add](float m) { return add ? std::min(1.0f, 2.0f - 2.0f * m) : 1.0f - m; };
-            float w = wet(mix_) * lv_, d = dry(mix_) * lv_;
-            const float w1 = wet(mixT_) * lvT_, d1 = dry(mixT_) * lvT_, dw = (w1 - w) / (float)n, dd = (d1 - d) / (float)n;
+            float w = wetOf(add, mix_, bw_) * lv_, d = dryOf(add, mix_, bd_) * lv_;
+            const float w1 = wetOf(add, mixT_, bwT_) * lvT_, d1 = dryOf(add, mixT_, bdT_) * lvT_, dw = (w1 - w) / (float)n, dd = (d1 - d) / (float)n;
             for (int i = 0; i < n; ++i)
             {
                 w += dw; d += dd;
                 pk = std::max(pk, std::fabs(wl[i]) + std::fabs(wr[i]));
                 L[i] = yl[i] * d + wl[i] * w; R[i] = yr[i] * d + wr[i] * w;
             }
-            mix_ = mixT_; lv_ = lvT_; act_ = pk; return;
+            mix_ = mixT_; lv_ = lvT_; bw_ = bwT_; bd_ = bdT_; act_ = pk; return;
         }
 
         float o = on_;
@@ -106,11 +106,13 @@ public:
         f->process(wl, wr, n);
 
         o = on_;
+        const float dbw = (bwT_ - bw_) / (float)n, dbd = (bdT_ - bd_) / (float)n;
         for (int i = 0; i < n; ++i)
         {
             mix_ += dm; lv_ += dv;
             o += clampv(onT_ - o, -sw_, sw_);
-            const float w = add ? std::min(1.0f, 2.0f * mix_) : mix_, d = add ? std::min(1.0f, 2.0f - 2.0f * mix_) : 1.0f - mix_;
+            bw_ += dbw; bd_ += dbd;
+            const float w = wetOf(add, mix_, bw_), d = dryOf(add, mix_, bd_);
             const float el = lv_ * (yl[i] * d + wl[i] * w), er = lv_ * (yr[i] * d + wr[i] * w);
             const float t = trails_ ? lv_ * w : 0.0f;
             float ol = o * el + (1 - o) * (L[i] + wl[i] * t), orr = o * er + (1 - o) * (R[i] + wr[i] * t);
@@ -120,8 +122,8 @@ public:
             pk = std::max(pk, std::fabs(wl[i]) + std::fabs(wr[i]));
             L[i] += (ol - L[i]) * fade_; R[i] += (orr - R[i]) * fade_;
         }
-        mix_ = mixT_; lv_ = lvT_; on_ = o; act_ = pk;
-        if (want_ != cur_ && fade_ <= 0.0f) { load(want_); fx_[cur_]->control(a_, m_, d_, env_, n); }
+        mix_ = mixT_; lv_ = lvT_; bw_ = bwT_; bd_ = bdT_; on_ = o; act_ = pk;
+        if (want_ != cur_ && fade_ <= 0.0f) { load(want_); fx_[cur_]->control(a_, m_, d_, env_, n); fx_[cur_]->blend(a_, bw_, bd_); bwT_ = bw_; bdT_ = bd_; }
         if (onT_ == 0.0f && on_ <= 0.0f && trails_)
         {
             quiet_ = pk < 2e-5f ? quiet_ + n : 0;
@@ -131,10 +133,14 @@ public:
     float activity() const { return act_; }
 
 private:
+    // Halo: Mix at noon = full dry and full wet. The others: Mix fades from dry to the effect, which
+    // may itself keep some dry (a doubler adds to you, it does not replace you).
+    static float wetOf(bool add, float m, float bw) { return (add ? std::min(1.0f, 2.0f * m) : m) * bw; }
+    static float dryOf(bool add, float m, float bd) { return add ? std::min(1.0f, 2.0f - 2.0f * m) * bd : 1.0f - m + m * bd; }
     void load(int t) { cur_ = t; arena_.rewind(); fx_[cur_]->bind(arena_); fx_[cur_]->reset(); const int l = fx_[cur_]->latency(); prime_ = l ? l + 32 : 0; ramp_ = 0; }
     std::unique_ptr<Effect> fx_[kFx];
     Arena arena_; std::vector<float> dl_, dr_; FxEnv env_;
-    float sr_ = 44100, a_ = 0, m_ = 0, d_ = 0, mix_ = 1, mixT_ = 1, lv_ = 1, lvT_ = 1, on_ = 0, onT_ = 0, fade_ = 1, ramp_ = 1, sw_ = 0.002f, fs_ = 0.004f, kc_ = 0.05f, act_ = 0;
+    float sr_ = 44100, a_ = 0, m_ = 0, d_ = 0, mix_ = 1, mixT_ = 1, bw_ = 1, bd_ = 0, bwT_ = 1, bdT_ = 0, lv_ = 1, lvT_ = 1, on_ = 0, onT_ = 0, fade_ = 1, ramp_ = 1, sw_ = 0.002f, fs_ = 0.004f, kc_ = 0.05f, act_ = 0;
     int cur_ = 0, want_ = 0, dp_ = 0, prime_ = 0, quiet_ = 0;
     bool trails_ = false, idle_ = false, fresh_ = true;
 };

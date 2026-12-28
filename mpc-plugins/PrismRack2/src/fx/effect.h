@@ -57,6 +57,9 @@ inline void fmtHz(char* o, size_t n, float f)
     if (f >= 1000) std::snprintf(o, n, "%.1f kHz", (double)f * 0.001); else std::snprintf(o, n, f < 10 ? "%.2f Hz" : "%.0f Hz", (double)f);
 }
 
+inline void rateText(float v, const FxEnv& e, char* o, size_t n) { if (e.sync) std::snprintf(o, n, "%s", kRateDivs[stepOf(v, kNumRateDivs)].name); else fmtHz(o, n, rateOf(v, e)); }
+inline void timeText(float v, const FxEnv& e, char* o, size_t n) { if (e.sync) std::snprintf(o, n, "%s", kTimeDivs[stepOf(v, kNumTimeDivs)].name); else fmtTime(o, n, timeOf(v, e)); }
+
 class Effect
 {
 public:
@@ -70,6 +73,10 @@ public:
     virtual int latency() const { return 0; }
     virtual bool tails() const { return false; }                 // keeps sounding after the input stops
     virtual bool additive() const { return false; }              // Mix at noon = full dry + full wet
+    // How much effect and how much of you is in the effect's own output (before Mix)
+    virtual void blend(float /*amount*/, float& wet, float& dry) const { wet = 1.0f; dry = additive() ? 1.0f : 0.0f; }
+    // The main knob's read-out, where it is not simply per cent
+    virtual bool mainText(float /*v*/, const FxEnv&, char*, size_t) const { return false; }
     virtual void amountText(float v, char* o, size_t n) const { std::snprintf(o, n, "%d%%", (int)std::lround(v * 100)); }
 protected:
     float sr_ = 44100.0f;

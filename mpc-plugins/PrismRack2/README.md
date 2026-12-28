@@ -5,7 +5,8 @@ Four pedals in a rack for Akai MPC standalone hardware, by **Brito Worx**.
 Twenty effects in four pedals, in any order, with a looper you never have to arm
 (**Capture**), knob movements that play themselves back (**Gesture**), and a master
 filter. It is an independent design in the spirit of boutique four-part multi-effect
-pedals. All sound code was written from scratch for this plugin. It is not made or
+pedals; what the knobs do was planned with the public manual of the Hologram Electronics Chroma
+Console at hand. All sound code was written from scratch for this plugin. It is not made or
 approved by any pedal company, and it does not claim to sound identical to any product.
 
 ## Needs
@@ -30,31 +31,31 @@ Every pedal works the same way:
 - **Amount**: from barely there to extreme.
 - **Main knob**: Tilt, Rate, Time or Tone.
 - **Behaviour knob**: *Sens* on Ember (how hard the input hits the circuit), *Drift* on the others (how unsteady it is).
-- **Mix**: clean to effect. On Halo, and on Sway's Double, noon is full clean plus full effect.
+- **Mix**: clean to effect. On Halo, noon is full clean plus full effect.
 - **Foot switch**: tap the foot of the pedal. The left LED shows it is on; the right jewel follows the sound.
 
-| Pedal | Effect | What it does | Amount |
-|---|---|---|---|
-| **Ember** (character) | Drive | Two soft stages with a mid push; cleans up when you play softly | gain |
-| | Silk | Gentle levelling, warmth, a lifted top | more of all three |
-| | Fuzz | Gated, uneven fuzz. Low Sens starves it until it sputters | gain, then an octave up |
-| | Wail | Drive into a resonance that follows your playing | resonance, then howling |
-| | Swell | Every note fades in | fade time |
-| **Sway** (movement) | Double | A second take beside you, never quite in time | looser and wider |
-| | Vibrato | Pitch bend | depth in cents |
-| | Phaser | Six stages | depth, then feedback |
-| | Tremolo | Level pulsing | depth, then hard chopping |
-| | Pitch | Interval from −12 to +12; Rate makes it jump between the interval and you | interval |
-| **Halo** (space) | Bucket | Dark analogue-style echo, rougher at long times | repeats; the last few % run away |
-| | Tape | Three-head tape echo | repeats; the last few % run away |
-| | Hall | Reverb. Time is the room size | decay, 0.5 s to endless |
-| | Layers | Grabs phrases and piles them up. Drift adds reversed and octave layers | repeats per layer |
-| | Reverse | Plays you backwards | repeats |
-| **Grain** (texture) | Filter | Tone: low pass ← open → high pass. Drift sweeps it | resonance and bite |
-| | Squash | Heavy compression that pulls up the room noise | how hard |
-| | Cassette | Worn tape: wobble, hiss, lost treble | wear |
-| | Broken | Dropouts, stuck grains, a sagging motor | how often |
-| | Static | A radio station drifting out of reach | distance |
+| Pedal | Effect | Amount | Main knob | Sens / Drift |
+|---|---|---|---|---|
+| **Ember** (character) | Drive | warm to full overdrive | Tilt: dark to bright | how hard you hit it |
+| | Silk | compression, warmth and air | Tilt | how hard you hit it |
+| | Fuzz | gain, then an octave up | Tilt, which also moves the bias and attack | low = starved and sputtering |
+| | Wail | resonance, then howling | Tilt: singing to stabbing | how far your playing moves it |
+| | Swell | fade-in and fade-out time | Tilt | how easily a note triggers it |
+| **Sway** (movement) | Double | mixes in more takes | Rate: how late they are, 10 to 110 ms | sudden small pitch slips |
+| | Vibrato | depth in cents | Rate | sine wave to random stereo warble |
+| | Phaser | depth, and 2 to 12 stages | Rate | unsettles the sweep |
+| | Tremolo | flutter to hard chop | Rate | uneven pulses |
+| | Pitch | how much shifted sound | Rate: one octave down to one up, gliding | old-sampler grit and instability |
+| **Halo** (space) | Bucket | repeats; runs away at the top | Time | wobble, darker and rougher repeats |
+| | Tape | repeats; runs away at the top | Time | wobble; repeats fall apart |
+| | Hall | dry to wet | Time: chamber, room, plate, hall, cloud, blended | bends the reverb's pitch |
+| | Layers | repeats, up to endless | Time: turning it plays the loop at double or half speed while it settles, and records that | throws in double-speed repeats |
+| | Reverse | dry to wet | Time: speed, half to double. Phrases are one beat long | bends the pitch |
+| **Grain** (texture) | Filter | frequency | Tone: style (low pass, tilt, high pass) | slow sweep |
+| | Press | compression, then overdrive | Tone: dark to bright | room noise, uneven grip |
+| | Fourtrack | wear: saturation, wobble, lost treble | Tone | extra wobble |
+| | Faulty | how broken: pitch drops, flutter, dropouts, stuck grains | Tone | scatters the faults |
+| | Static | crackle, then lost packets, then phone buzz | Tone: the station's band | how fast reception changes |
 
 **Pedal order**: tap the order in the top display and pick one of 24. E, S, H, G are the
 pedals' initials. The window on each pedal shows its place in the chain.
@@ -62,7 +63,7 @@ pedals' initials. The window on each pedal shows its place in the chain.
 ## Top unit
 
 - **Capture**: holds what you *just* played. Press again to let go.
-- **Gest Rec / Gest Play**: press REC, turn any knobs, press REC again. The movement loops at once and the knobs on screen turn. PLAY stops and restarts it. Recorded: Amount, main knob, behaviour knob and Mix of each pedal, Filter Freq and Reso, and master Mix.
+- **Gest Rec / Gest Play**: press REC, turn any knobs, press REC again. The movement loops at once and the knobs on screen turn. PLAY stops and restarts it. Free-length gestures speed up and slow down with the song. Recorded: Amount, main knob, behaviour knob and Mix of each pedal, Filter Freq and Reso, and master Mix.
 - **Tap**: tap in time. It switches the tempo source to Tap, and the button then flashes with the beat.
 - **Bypass**: the ACTIVE lamp is lit while the rack is on.
 
@@ -98,9 +99,9 @@ Save your own with the MPC's preset browser; gestures and finish are saved too.
 ## Good to know
 
 - The MPC gives effects no MIDI, so there is no MIDI clock or MIDI control inside the plugin. Tempo comes from the MPC, Tap or Manual; every control can be automated by the MPC.
-- Ember's effects delay the sound by 0.3 ms, Cassette by 8 ms, Broken by about 10 ms, Pitch by up to 50 ms, Vibrato by as much as its depth needs.
+- Ember's effects delay the sound by 0.3 ms, Fourtrack by 8 ms, Pitch by up to 50 ms, Vibrato by as much as its depth needs, Faulty by about 10 ms.
 - Switching a pedal off lets its echoes fade; runaway repeats and the endless hall wind down instead of ringing for ever.
-- CPU: a preset uses 0.7 % of a 2.1 GHz server core on average, the heaviest four pedals 1.7 %. By the SDK's rule of thumb that is roughly 10–17 % and 25–40 % of one core on a 32-bit MPC (MPC One, Live, X). If one ever crackles, switch off a pedal you are not using: a pedal that is off costs nothing.
+- CPU: a preset uses 0.7 % of a 2.1 GHz server core on average, the heaviest four pedals 1.8 %. By the SDK's rule of thumb that is roughly 10–17 % and 27–45 % of one core on a 32-bit MPC (MPC One, Live, X). If one ever crackles, switch off a pedal you are not using: a pedal that is off costs nothing.
 - True bypass is a bit-exact copy of the input. It is software, not a relay.
 - On an MPC Sample (effects run there without a screen): knobs are Ember, Sway and Halo Amount; with SHIFT, Grain Amount, Halo Mix and master Mix.
 

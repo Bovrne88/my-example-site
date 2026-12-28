@@ -147,7 +147,7 @@ public:
         starve_ = 1.0f - smooth01(sens * 1.35f);                 // low Sens starves the bias: it sputters and gates
         oct_ = smooth01((a - 0.62f) / 0.38f) * 0.85f;
         for (auto& c : c_) { c.hp.hz(55.0f, sr_); c.ac.hz(70.0f, sr_); c.lp.hz(5200.0f, sr_); c.lp2.hz(8200.0f, sr_); c.scoop.set(620.0f, 0.6f, sr_); c.tl.set(tilt * 2 - 1, sr_, 12.0f); }
-        slew_ = onePole(4.0f, sr_);
+        slew_ = onePole(lerp(9.0f, 1.2f, tilt), sr_); lean_ = 0.45f * (tilt - 0.5f);   // Tilt also moves the bias and how fast it reacts
     }
     void process(float* L, float* R, int n) override
     {
@@ -164,7 +164,7 @@ public:
                 v = c.ac.process(v + oct_ * (1.9f * std::fabs(v) - 0.75f * v));      // full-wave rectifier: octave up
                 const float e = c.env.process(v) * g_;
                 // the bias point sags as the note gets louder and collapses as it dies
-                const float want = -0.30f - 0.55f * e / (1.0f + 1.4f * e) - starve_ * 1.15f / (1.0f + 0.22f * e);
+                const float want = -0.30f - 0.55f * e / (1.0f + 1.4f * e) - starve_ * 1.15f / (1.0f + 0.22f * e) - lean_;
                 c.bias += slew_ * (want - c.bias);
                 const float gate = clampv((e - 0.03f - 0.22f * starve_) * 3.0f, 0.0f, 1.0f);
                 c.gate += slew_ * (gate - c.gate);
@@ -189,7 +189,7 @@ private:
         return c.s2.process(3.2f * (a + 0.25f)) * 0.8f;          // second one squares it off
     }
     Ch c_[2]; LevelMatch lm_;
-    float g_ = 10, starve_ = 0, oct_ = 0, slew_ = 0.01f, mk_ = 0.25f;
+    float lean_ = 0, g_ = 10, starve_ = 0, oct_ = 0, slew_ = 0.01f, mk_ = 0.25f;
 };
 
 // ---------------------------------------------------------------------------
@@ -205,7 +205,7 @@ public:
         amt_ = a; sens_ = sens;
         g_ = db(6.0f + 22.0f * a) * sensGain(sens);
         for (auto& c : c_) { c.tl.set(tilt * 2 - 1, sr_); c.lp.hz(7800.0f, sr_); c.hp.hz(80, sr_); }
-        base_ = 170.0f * exp2f_(tilt * 1.6f);
+        base_ = 105.0f * exp2f_(tilt * 3.4f);                       // Tilt: round and singing at the bottom, stabbing at the top
     }
     void process(float* L, float* R, int n) override
     {
@@ -264,7 +264,7 @@ public:
     static float attack(float a) { return expMap(a, 0.03f, 1.6f); }
     void control(float a, float tilt, float sens, const FxEnv&, int) override
     {
-        inc_ = 1.0f / (attack(a) * sr_);
+        inc_ = 1.0f / (attack(a) * sr_); dec_ = onePole(120.0f + 500.0f * a, sr_);
         thr_ = 0.03f * exp2f_((0.5f - sens) * 7.0f);
         ratio_ = 2.6f - 1.3f * sens;
         for (auto& t : tl_) t.set(tilt * 2 - 1, sr_);
@@ -277,6 +277,7 @@ public:
             const float f = fast_.process(m), s = slow_.process(m);
             if (hold_ > 0) --hold_;
             else if (f > thr_ && f > s * ratio_) { hold_ = (int)(0.07f * sr_); fall_ = (int)(0.004f * sr_); }   // new note
+            if (f < thr_ * 0.5f) g_ -= g_ * dec_;                                                                // the note is over: let it close
             if (fall_ > 0) { --fall_; g_ -= g_ * (1.0f / (float)(fall_ + 1)); }                                  // 4 ms down, no click
             else g_ = std::min(1.0f, g_ + inc_);
             const float y = g_ * g_ * (1.5f - 0.5f * g_) * 1.35f;                                                // curved, a little louder at the top
@@ -287,7 +288,7 @@ public:
     void amountText(float v, char* o, size_t n) const override { fmtTime(o, n, attack(v)); }
 private:
     Env fast_, slow_; Tilt tl_[2];
-    float g_ = 0, inc_ = 0.001f, thr_ = 0.02f, ratio_ = 1.8f; int hold_ = 0, fall_ = 0;
+    float dec_ = 0.001f, g_ = 0, inc_ = 0.001f, thr_ = 0.02f, ratio_ = 1.8f; int hold_ = 0, fall_ = 0;
 };
 
 } // namespace pr2

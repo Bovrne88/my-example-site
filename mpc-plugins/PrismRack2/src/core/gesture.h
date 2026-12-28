@@ -31,7 +31,7 @@ public:
         {
             rec_ = true; s.len = 0; s.mask = 0; tick_ = kTick;
             for (int l = 0; l < kLanes; ++l) { lo_[l] = 2; hi_[l] = -1; }
-            s.beats = in.bars * in.beatsPerBar; s.at = 0; max_ = kMax;
+            s.beats = in.bars * in.beatsPerBar; s.at = in.bpm; max_ = kMax;      // no bars: remember the tempo it was played at
             if (s.beats > 0) { const double b = in.ppq / s.beats; s.at = (float)((b - std::floor(b)) * s.beats); max_ = clampv((int)(s.beats * 60.0f / in.bpm * in.sr / (float)kTick + 0.5f), 4, kMax); }
         }
         if (!in.rec && last_ && rec_) finish();
@@ -52,7 +52,7 @@ public:
         playing_ = in.play && s.len >= 4 && s.mask;
         if (!playing_) return;
         if (s.beats > 0 && in.clock) { double p = (in.ppq - s.at) * in.speed / s.beats; p -= std::floor(p); pos_ = p * s.len; }
-        else { pos_ += (double)in.speed * n / kTick; while (pos_ >= s.len) pos_ -= s.len; }
+        else { pos_ += (double)in.speed * n / kTick * (s.beats <= 0 && s.at > 0 ? in.bpm / s.at : 1.0f); /* a faster song turns the knobs faster */ while (pos_ >= s.len) pos_ -= s.len; }
         const int i = std::min((int)pos_, s.len - 1), j = (i + 1) % s.len; const float f = (float)(pos_ - i);
         bool first = true;
         for (int l = 0; l < kLanes; ++l)

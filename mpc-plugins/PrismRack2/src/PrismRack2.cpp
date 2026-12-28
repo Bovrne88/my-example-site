@@ -87,7 +87,7 @@ public:
         mpc::PluginInfo i;
         i.name = "Prism Rack 2"; i.vendor = "Brito Worx";
         i.uniqueId = MPC_FOURCC('B', 'f', 'y', 'S');              // == "uid" in plugin.json
-        i.version = 2000; i.isInstrument = false; i.numInputs = 2; i.numOutputs = 2; i.tailSamples = 0;
+        i.version = 2100; i.isInstrument = false; i.numInputs = 2; i.numOutputs = 2; i.tailSamples = 0;
         return i;
     }
 
@@ -108,10 +108,10 @@ public:
         addParam(choiceParam("bypmode", "Bypass Mode", {"TRAILS", "BUFFERED", "TRUE"}, 0));
         addParam(choiceParam("order", "Order", orders, 0));
         const std::vector<std::string> fx[4] = {{"DRIVE", "SILK", "FUZZ", "WAIL", "SWELL"}, {"DOUBLE", "VIBRATO", "PHASER", "TREMOLO", "PITCH"},
-                                                {"BUCKET", "TAPE", "HALL", "LAYERS", "REVERSE"}, {"FILTER", "SQUASH", "CASSETTE", "BROKEN", "STATIC"}};
+                                                {"BUCKET", "TAPE", "HALL", "LAYERS", "REVERSE"}, {"FILTER", "PRESS", "FOURTRACK", "FAULTY", "STATIC"}};
         const char* ped[4] = {"Ember", "Sway", "Halo", "Grain"};
         const char* names[4][2] = {{"Tilt", "Sens"}, {"Rate", "Drift"}, {"Time", "Drift"}, {"Tone", "Drift"}};
-        const float defs[4][4] = {{30, 50, 50, 100}, {40, 45, 20, 100}, {40, 62, 20, 30}, {30, 60, 25, 100}};
+        const float defs[4][4] = {{30, 50, 50, 100}, {40, 45, 20, 100}, {40, 62, 20, 40}, {30, 60, 25, 100}};
         for (int m = 0; m < 4; ++m)
         {
             char id[24], nm[24];
@@ -244,12 +244,12 @@ public:
             const bool pre = getInt(kCapPoint) == 1;
             if (pre) cap_.process(xl, xr, n, cs_);
             std::memcpy(y0, xl, sizeof(float) * (size_t)n); std::memcpy(y1, xr, sizeof(float) * (size_t)n);
+            // new order: fade to clean, swap, fade back. What goes into the pedals fades too, so no
+            // hard edge is left behind in an echo
+            const bool swapping = ofade_ < 1.0f || orderT_ != order_; float of[kBlock];
+            if (swapping) for (int i = 0; i < n; ++i) { ofade_ = clampv(ofade_ + (orderT_ != order_ ? -0.5f : 0.5f) * fade_, 0.0f, 1.0f); of[i] = smooth01(ofade_); y0[i] *= of[i]; y1[i] *= of[i]; }
             for (int k = 0; k < 4; ++k) ped_[ord_[order_][k]].process(y0, y1, n);
-            if (ofade_ < 1.0f || orderT_ != order_) for (int i = 0; i < n; ++i)   // new order: fade to clean, swap, fade back
-            {
-                ofade_ = clampv(ofade_ + (orderT_ != order_ ? -fade_ : fade_), 0.0f, 1.0f);
-                y0[i] = lerp(xl[i], y0[i], ofade_); y1[i] = lerp(xr[i], y1[i], ofade_);
-            }
+            if (swapping) for (int i = 0; i < n; ++i) { y0[i] = lerp(xl[i], y0[i], of[i]); y1[i] = lerp(xr[i], y1[i], of[i]); }
             if (ofade_ <= 0) order_ = orderT_;
             filter(y0, y1, n);
             if (!pre) cap_.process(y0, y1, n, cs_);
@@ -289,10 +289,8 @@ public:
             if (k == kFx || k == kOn) return false;
             if (k == kAmt) ped_[m].fx(getInt(pp(m, kFx)))->amountText(t, b, N);
             else if (k == kLevel) std::snprintf(b, N, "%+.1f dB", (double)v);
-            else if (k == kMain && m == 1) { if (getInt(pp(1, kFx)) == 4 && t <= 0.03f) std::snprintf(b, N, "HOLD"); else if (e.sync) std::snprintf(b, N, "%s", kRateDivs[stepOf(t, kNumRateDivs)].name); else fmtHz(b, N, rateOf(t, e)); }
-            else if (k == kMain && m == 2) { if (getInt(pp(2, kFx)) == 2) std::snprintf(b, N, "%s", t < 0.2f ? "ROOM" : (t < 0.45f ? "CHAMBER" : (t < 0.75f ? "HALL" : "VAST"))); else if (e.sync) std::snprintf(b, N, "%s", kTimeDivs[stepOf(t, kNumTimeDivs)].name); else fmtTime(b, N, timeOf(t, e)); }
+            else if (k == kMain && ped_[m].fx(getInt(pp(m, kFx)))->mainText(t, e, b, N)) {}
             else if (k == kMain && (m == 0 || getInt(pp(3, kFx)) == 1)) tone(b, N, v * 2 - 100, "DARK", "BRIGHT");
-            else if (k == kMain && getInt(pp(3, kFx)) == 0) tone(b, N, v * 2 - 100, "LOW", "HIGH");
             else std::snprintf(b, N, "%d%%", (int)std::lround(v));
             out = b; return true;
         }
