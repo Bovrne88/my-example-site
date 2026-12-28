@@ -122,5 +122,8 @@ sh tools/preview.sh <sdk> /tmp/preview                          # draw the pages
 `src/fx` effects · `src/core` pedal, capture, gesture, DSP blocks · `tools/layout.py` every
 position on screen, shared by the renderer and the touch zones.
 
+`match/` measures a real pedal so the effects can be tuned against it: `make_kit.py` writes the test
+sound and MIDI files, `analyse.py` reads the recordings, `selftest.py` runs the plugin through the same test.
+
 MIT licence. Lettering: Shrikhand, Righteous, Bungee, Barlow Condensed and Saira Condensed (SIL Open
 Font License), Yellowtail (Apache 2.0); licences in `tools/fonts`.

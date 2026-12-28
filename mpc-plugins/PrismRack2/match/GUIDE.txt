@@ -1,0 +1,51 @@
+RECORDING YOUR CHROMA CONSOLE FOR PRISM RACK 2
+==============================================
+
+The MPC plays a test sound through the pedal. At the same time a MIDI file turns the
+pedal's knobs for you, so every setting is exact. You record what comes back.
+
+PLEASE DO ONLY "01 DRIVE" FIRST and send it. If it checks out, do the rest.
+One recording is 2.5 minutes. All 20 take about an hour.
+
+
+BEFORE YOU START
+- Turn your speakers down. Some settings get loud on purpose.
+- Copy this folder to the MPC's drive.
+- Note the pedal's input calibration. The files set it to HIGH, and the pedal remembers
+  that. Set it back when you are finished.
+- Pick a preset you do not mind changing. Nothing is saved on the pedal unless you save it.
+
+
+1. CABLES
+   MPC spare output pair  ->  pedal INPUT L and R
+   pedal OUTPUT L and R   ->  MPC inputs 1 and 2
+   MPC MIDI out           ->  pedal MIDI IN   (or a USB cable from the MPC to the pedal's USB-C)
+   The pedal listens on MIDI channel 1 unless you changed it.
+
+2. NEW MPC PROJECT
+   - Tempo 120. Metronome off. Sending MIDI clock off.
+   - Audio track 1: load "TEST SOUND A.wav" at the very start, warp off, no effects.
+     Send it to the output pair that feeds the pedal.
+   - MIDI track: load "01 DRIVE - sound A.mid" at the very start. Send it to the pedal, channel 1.
+   - Audio track 2: record from inputs 1 and 2 (stereo). Monitoring OFF, or it will feed back.
+   - Length 75 bars, loop off.
+
+3. LEVELS
+   - MPC output to the pedal: start around half way.
+   - MPC input gain: play the first few seconds. The highest peaks should reach about -15 dB.
+     That leaves room for the loud settings. Nothing may clip.
+   - After that, do not touch any level for the whole session.
+
+4. RECORD
+   - Record from bar 1 and let it play to the end.
+   - Watch the pedal's four effect buttons. In the first second all four effects should switch
+     off, and about 15 seconds in, only the one being tested should come back on. If nothing
+     changes, MIDI is not reaching the pedal. Stop there and tell me, and I will make a version
+     you set by hand.
+   - Export audio track 2 as a WAV called "01 DRIVE.wav" and send it in the chat.
+
+
+THE OTHER 19
+   Same project. Swap the MIDI file, record, export under the same number and name.
+   The file name says which sound to use: files 06 to 10 need "TEST SOUND B.wav".
+   Any order is fine. If you do not have an hour, start with the effects you use most.
