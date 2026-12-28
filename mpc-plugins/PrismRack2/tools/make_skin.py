@@ -505,7 +505,7 @@ def page_units(pg):
                 q[13 + i - 4 * k] = P[n]["index"]
             else:
                 e.append(button(n, x + L.SB_C[0] - 38, sy + L.SB_C[1] - 38, 76, 76))
-    groups = [rc(L.UNIT_X[i] + 6, L.UNIT_Y + L.SLOT_Y[0] + 4, 276, 4 * L.SLOT_H - 10) for i in range(4)]
+    groups = [rc(L.UNIT_X[i] + 6, L.UNIT_Y + L.SLOT_Y[0] + 4, 276, 4 * L.SLOT_H - 4) for i in range(4)]
     return e, q, groups
 
 

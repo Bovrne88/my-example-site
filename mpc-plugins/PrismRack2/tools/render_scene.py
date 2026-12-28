@@ -50,9 +50,9 @@ THEMES = [
     dict(name="Candy", rack=(236, 236, 238), unit=(232, 232, 236), unit_kind="powder", unit_ink=(44, 44, 52), pedals=[
         (("sparkle", (214, 44, 56)), WHITE), (("sparkle", (214, 60, 150)), WHITE),
         (("sparkle", (24, 140, 206)), WHITE), (("sparkle", (30, 160, 110)), WHITE)]),
-    dict(name="Copper", rack=(34, 24, 20), unit=(186, 112, 76), unit_kind="brushed", unit_ink=(36, 18, 10), pedals=[
-        (("brushed", (190, 108, 70)), (34, 16, 8)), (("powder", (44, 32, 30)), (236, 168, 126)),
-        (("brushed", (190, 108, 70)), (34, 16, 8)), (("powder", (44, 32, 30)), (236, 168, 126))]),
+    dict(name="Copper", rack=(34, 24, 20), unit=(186, 112, 76), unit_kind="brushed", unit_ink=(255, 240, 218), pedals=[
+        (("brushed", (190, 108, 70)), (255, 240, 218)), (("powder", (44, 32, 30)), (236, 168, 126)),
+        (("brushed", (190, 108, 70)), (255, 240, 218)), (("powder", (44, 32, 30)), (236, 168, 126))]),
     dict(name="Midnight", rack=(14, 18, 32), unit=(30, 42, 74), unit_kind="powder", unit_ink=(206, 218, 244), pedals=[
         (("sparkle", (22, 32, 66)), (250, 186, 96)), (("sparkle", (22, 32, 66)), (196, 172, 255)),
         (("sparkle", (22, 32, 66)), (134, 222, 246)), (("sparkle", (22, 32, 66)), (252, 146, 160))]),
