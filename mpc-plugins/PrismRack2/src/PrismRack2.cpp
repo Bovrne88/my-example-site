@@ -11,7 +11,7 @@
 //        [Capture, if "After"] -> Mix -> Width -> Output -> soft limiter -> Bypass -> out
 //
 // The parameter list has four parts:
-//   1. controls        (saved, automatable, in presets)
+//   1. controls        (saved, automatable, in presets); units are part of the value text
 //   2. displays        written by the audio engine for meters, lamps and read-outs
 //   3. screen buttons  a tap sets one to On; the engine acts on it and turns it off
 //   4. Finish          the colour of the rack; last, so factory presets never touch it
@@ -96,44 +96,46 @@ public:
         using namespace mpc;
         std::vector<std::string> orders;
         int q[4] = {0, 1, 2, 3}, k = 0;
-        do { char b[24]; std::snprintf(b, sizeof b, "%c > %c > %c > %c", 'A' + q[0], 'A' + q[1], 'A' + q[2], 'A' + q[3]); orders.push_back(b); for (int i = 0; i < 4; ++i) ord_[k][i] = q[i]; ++k; }
+        static const char kI[5] = "ESHG";                          // Ember, Sway, Halo, Grain
+        do { char b[24]; std::snprintf(b, sizeof b, "%c > %c > %c > %c", kI[q[0]], kI[q[1]], kI[q[2]], kI[q[3]]); orders.push_back(b); for (int i = 0; i < 4; ++i) ord_[k][i] = q[i]; ++k; }
         while (std::next_permutation(q, q + 4));
 
-        addParam(floatParam("out", "Output", -24, 12, 0, "dB", 1));
-        addParam(floatParam("in", "Input", -24, 24, 0, "dB", 1));
+        addParam(floatParam("out", "Output", -24, 12, 0, "", 1));
+        addParam(floatParam("in", "Input", -24, 24, 0, "", 1));
         addParam(choiceParam("incal", "Input Cal", {"GUITAR", "LINE", "HOT", "FULL MIX"}, 1));
-        addParam(floatParam("mix", "Mix", 0, 100, 100, "%", 0));
+        addParam(floatParam("mix", "Mix", 0, 100, 100, "", 0));
         addParam(boolParam("bypass", "Bypass", false));
         addParam(choiceParam("bypmode", "Bypass Mode", {"TRAILS", "BUFFERED", "TRUE"}, 0));
         addParam(choiceParam("order", "Order", orders, 0));
         const std::vector<std::string> fx[4] = {{"DRIVE", "SILK", "FUZZ", "WAIL", "SWELL"}, {"DOUBLE", "VIBRATO", "PHASER", "TREMOLO", "PITCH"},
                                                 {"BUCKET", "TAPE", "HALL", "LAYERS", "REVERSE"}, {"FILTER", "SQUASH", "CASSETTE", "BROKEN", "STATIC"}};
+        const char* ped[4] = {"Ember", "Sway", "Halo", "Grain"};
         const char* names[4][2] = {{"Tilt", "Sens"}, {"Rate", "Drift"}, {"Time", "Drift"}, {"Tone", "Drift"}};
         const float defs[4][4] = {{30, 50, 50, 100}, {40, 45, 20, 100}, {40, 62, 20, 30}, {30, 60, 25, 100}};
         for (int m = 0; m < 4; ++m)
         {
             char id[24], nm[24];
-            auto N = [&](const char* s, const char* n) { std::snprintf(id, sizeof id, "%c_%s", 'a' + m, s); std::snprintf(nm, sizeof nm, "%c %s", 'A' + m, n); };
+            auto N = [&](const char* s, const char* n) { std::snprintf(id, sizeof id, "%c_%s", 'a' + m, s); std::snprintf(nm, sizeof nm, "%s %s", ped[m], n); };
             N("fx", "Effect");      addParam(choiceParam(id, nm, fx[m], 0));
-            N("amt", "Amount");     addParam(floatParam(id, nm, 0, 100, defs[m][0], "%", 0));
-            N("main", names[m][0]); addParam(floatParam(id, nm, 0, 100, defs[m][1], "%", 0));
-            N("drift", names[m][1]); addParam(floatParam(id, nm, 0, 100, defs[m][2], "%", 0));
-            N("mix", "Mix");        addParam(floatParam(id, nm, 0, 100, defs[m][3], "%", 0));
-            N("lvl", "Level");      addParam(floatParam(id, nm, -24, 12, 0, "dB", 1));
+            N("amt", "Amount");     addParam(floatParam(id, nm, 0, 100, defs[m][0], "", 0));
+            N("main", names[m][0]); addParam(floatParam(id, nm, 0, 100, defs[m][1], "", 0));
+            N("drift", names[m][1]); addParam(floatParam(id, nm, 0, 100, defs[m][2], "", 0));
+            N("mix", "Mix");        addParam(floatParam(id, nm, 0, 100, defs[m][3], "", 0));
+            N("lvl", "Level");      addParam(floatParam(id, nm, -24, 12, 0, "", 1));
             N("on", "On");          addParam(boolParam(id, nm, m == 0 || m == 2));
         }
         addParam(choiceParam("fmode", "Filter", {"OFF", "TILT", "LOW PASS", "HIGH PASS"}, 0));
-        addParam(logParam("ffreq", "Filter Freq", 20, 20000, 1000, "Hz", 0));
-        addParam(floatParam("freso", "Filter Reso", 0, 100, 20, "%", 0));
-        addParam(floatParam("fenv", "Filter Env", -100, 100, 0, "%", 0));
+        addParam(logParam("ffreq", "Filter Freq", 20, 20000, 1000, "", 0));
+        addParam(floatParam("freso", "Filter Reso", 0, 100, 20, "", 0));
+        addParam(floatParam("fenv", "Filter Env", -100, 100, 0, "", 0));
         addParam(boolParam("cap", "Capture", false));
         addParam(choiceParam("capmode", "Cap Mode", {"LOOP", "FREEZE", "REVERSE", "HALF"}, 0));
         addParam(choiceParam("caplen", "Cap Length", {"1/8", "1/4", "1/2", "1 BAR", "2 BARS", "FREE"}, 3));
-        addParam(logParam("captime", "Cap Time", 50, 7000, 1000, "ms", 0));
-        addParam(floatParam("caplvl", "Cap Level", 0, 100, 100, "%", 0));
-        addParam(floatParam("caplive", "Cap Live", 0, 100, 0, "%", 0));
-        addParam(logParam("capfade", "Cap Fade", 5, 1000, 30, "ms", 0));
-        addParam(floatParam("capdec", "Cap Decay", 0, 100, 0, "%", 0));
+        addParam(logParam("captime", "Cap Time", 50, 7000, 1000, "", 0));
+        addParam(floatParam("caplvl", "Cap Level", 0, 100, 100, "", 0));
+        addParam(floatParam("caplive", "Cap Live", 0, 100, 0, "", 0));
+        addParam(logParam("capfade", "Cap Fade", 5, 1000, 30, "", 0));
+        addParam(floatParam("capdec", "Cap Decay", 0, 100, 0, "", 0));
         addParam(choiceParam("cappt", "Cap Point", {"AFTER", "BEFORE"}, 0));
         addParam(boolParam("grec", "Gest Rec", false));
         addParam(boolParam("gplay", "Gest Play", false));
@@ -142,18 +144,18 @@ public:
         addParam(choiceParam("gsync", "Gest Sync", {"FREE", "1 BAR", "2 BARS", "4 BARS"}, 0));
         addParam(boolParam("gclear", "Gest Clear", false));
         addParam(choiceParam("tsrc", "Tempo Src", {"HOST", "TAP", "MANUAL"}, 0));
-        addParam(floatParam("bpm", "Manual BPM", 40, 240, 120, "BPM", 1));
+        addParam(floatParam("bpm", "Manual BPM", 40, 240, 120, "", 1));
         addParam(boolParam("tap", "Tap", false));
         addParam(choiceParam("sync", "Sync", {"FREE", "TEMPO"}, 0));
-        addParam(floatParam("glide", "Glide", 0, 100, 25, "%", 0));
-        addParam(floatParam("width", "Width", 0, 200, 100, "%", 0));
-        addParam(logParam("lowcut", "Low Cut", 20, 500, 20, "Hz", 0));
+        addParam(floatParam("glide", "Glide", 0, 100, 25, "", 0));
+        addParam(floatParam("width", "Width", 0, 200, 100, "", 0));
+        addParam(logParam("lowcut", "Low Cut", 20, 500, 20, "", 0));
 
         auto hid = [this](Param p) { p.automatable = false; addParam(p); };
         for (const char* n : {"In L", "In R", "Out L", "Out R"}) hid(floatParam(tag(n).c_str(), n, 0, 1, 0));
         hid(boolParam("d_clip", "Clip", false));
         for (const char* n : {"Cap Wave", "Cap Pos", "Gest Wave", "Gest Pos"}) hid(floatParam(tag(n).c_str(), n, 0, 1, 0));
-        hid(floatParam("d_tempo", "Tempo", 20, 300, 120, "BPM", 1));
+        hid(floatParam("d_tempo", "Tempo", 20, 300, 120, "", 1));
         hid(boolParam("d_beat", "Beat", false));
         hid(choiceParam("d_capst", "Cap State", {"LIVE", "HELD"}, 0));
         hid(choiceParam("d_gst", "Gest State", {"EMPTY", "READY", "REC", "PLAY"}, 0));

@@ -860,12 +860,18 @@ def knob_model(style, cx, cy, ang, d=L.KNOB_D):
         obs.append(lathe(cx, cy, [(R, 0.02), (R, 0.09), (R * 0.975, 0.12), (R * 0.80, 0.16), (R * 0.765, 0.20), (R * 0.72, 0.64), (R * 0.68, 0.705), (R * 0.60, 0.715), (R * 0.45, 0.690), (R * 0.2, 0.672), (0.01, 0.668)], body, 200, "body"))
         ptr = simple("k2p", (20, 28, 34), 0, 0.35)
         obs.append(bar(cx, cy, a, R * 0.30, R * 0.98, 5.0, 0.10, 0.722, ptr, taper=True))
-    else:               # bakelite pointer ("chicken head")
-        body = simple("k3", (46, 22, 14), 0, 0.22, 0.8, 0.05)
-        obs.append(lathe(cx, cy, [(R * 0.98, 0.02), (R * 0.98, 0.08), (R * 0.95, 0.11), (R * 0.80, 0.14), (0.01, 0.14)], body, 160, "skirt"))
-        obs.append(chicken(cx, cy, a, R, body))
-        ptr = simple("k3p", (246, 238, 214), 0, 0.4)
-        obs.append(bar(cx, cy, a, R * 0.35, R * 1.00, 4.6, 0.10, 0.60, ptr, taper=True))
+    else:               # fluted bakelite with a brass inlay
+        body = simple("k3", (74, 30, 16), 0, 0.20, 0.9, 0.05)
+        obs.append(lathe(cx, cy, [(R, 0.02), (R, 0.08), (R * 0.98, 0.115), (R * 0.93, 0.14), (R * 0.90, 0.17), (R * 0.84, 0.60), (R * 0.80, 0.665), (R * 0.72, 0.69), (R * 0.56, 0.69), (R * 0.55, 0.675), (0.01, 0.675)], body, 288, "body", flute=(0.075, 0.155, 0.64, R * 0.7, 18)))
+        brass = NT("brassspun")
+        brass.set(color=lin((222, 178, 96)), metal=1.0, rough=0.24, aniso=0.85)
+        tg = brass.n("ShaderNodeTangent")
+        tg.direction_type = "RADIAL"
+        tg.axis = "Z"
+        brass.link(tg.outputs[0], brass.bsdf.inputs["Tangent"])
+        obs.append(lathe(cx, cy, [(R * 0.53, 0.66), (R * 0.53, 0.695), (R * 0.50, 0.71), (0.01, 0.705)], brass.m, 128, "inlay"))
+        ptr = simple("k3p", (250, 242, 220), 0, 0.4)
+        obs.append(bar(cx, cy, a, R * 0.56, R * 0.985, 5.2, 0.12, 0.70, ptr, taper=True))
     return obs
 
 
