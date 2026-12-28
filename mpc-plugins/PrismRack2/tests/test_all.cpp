@@ -1,6 +1,6 @@
 // test_all.cpp - stress tests for Prism Rack 2.  SPDX-License-Identifier: MIT
 //   clang++ -std=c++17 -O2 -I<sdk>/framework -Isrc tests/test_all.cpp -o /tmp/pr2test
-//   /tmp/pr2test fx0|fx1|fx2|fx3|clicks|features|accuracy|presets|fuzz   (each part is independent)
+//   /tmp/pr2test fx0|fx1|fx2|fx3|clicks|features|silence|accuracy|presets|fuzz   (each part is independent)
 #include "PrismRack2.cpp"
 #include <chrono>
 #include <cstdlib>
@@ -149,6 +149,19 @@ static void features()
     { Rig r; r.p.reset(); r.run(0.5f); int ch = 0; float last = -1; for (int k = 0; k < 40; ++k) { r.run(0.04f); const float v = r.p.getNormalised(kCapWave); ch += v != last; last = v; } std::snprintf(b, sizeof b, "scope moves with sound (%d of 40 looks)", ch); check(ch > 30, b); }
     { bool ok = true; std::string all; Rig r; for (int i = 0; i < r.p.numParams(); ++i) for (int k = 0; k <= 10; ++k) { std::string s; const float v = r.p.param(i).toPlain((float)k / 10); if (!r.p.formatValue(i, v, s)) s = r.p.param(i).display(v); if (s.empty() || s.size() > 13) { ok = false; all += r.p.param(i).name + "=" + s + " "; } } check(ok, ("every value text fits its window " + all).c_str()); }
 }
+// Off means off, and a reset forgets what was played.
+static void silence()
+{
+    char b[160]; int loud = 0;
+    for (int m = 0; m < 4; ++m) for (int f = 0; f < 5; ++f)
+    {
+        Rig r; r.only(m, f, 100, 50, 60); r.run(1.0f); r.p.set(pp(m, kOn), 0); r.kind = 1; r.run(14.0f); const Stat s = r.run(0.3f);
+        if (s.pk > 1e-5f) { ++loud; std::snprintf(b, sizeof b, "%s switched off is still sounding: %.0f dB", kN[m][f], (double)dbf(s.pk)); check(false, b); }
+    }
+    check(loud == 0, "every pedal goes silent within 14 s of being switched off, even from full feedback");
+    Rig r; for (int m = 0; m < 4; ++m) r.p.set(pp(m, kOn), 0); r.p.reset(); r.run(3.0f); r.p.reset(); r.kind = 1; r.run(0.01f); r.p.set(kCap, 1); const Stat s = r.run(1.0f);
+    std::snprintf(b, sizeof b, "Capture right after a reset holds silence, not old audio: %.0f dB", (double)dbf(s.pk)); check(s.pk < 1e-4f, b);
+}
 // The numbers on screen have to be true.
 static float tone(const std::vector<float>& d, size_t from, size_t n, double hz) { double c = 0, s = 0; for (size_t i = 0; i < n; ++i) { const double w = 0.5 - 0.5 * std::cos(6.283185307 * i / n), a = 6.283185307179586 * hz * i / SR; c += d[(from + i) * 2] * w * std::cos(a); s += d[(from + i) * 2] * w * std::sin(a); } return (float)(4 * std::sqrt(c * c + s * s) / n); }
 static std::vector<float> play(Rig& r, float sec, const std::function<float(long)>& f)
@@ -220,6 +233,7 @@ int main(int c, char** v)
     for (int m = 0; m < 4; ++m) if (a == "all" || a == "fx" + std::to_string(m)) fx(m);
     if (a == "all" || a == "clicks") clicks();
     if (a == "all" || a == "features") features();
+    if (a == "all" || a == "silence") silence();
     if (a == "all" || a == "accuracy") accuracy();
     if (a == "all" || a == "presets") presets();
     if (a == "all" || a == "fuzz") fuzz();

@@ -115,7 +115,7 @@ public:
             for (int k = 0; k < 2; ++k)
             {
                 Ch& c = c_[k];
-                float q = p + (k ? 0.17f : 0.0f); q -= std::floor(q);
+                float q = p + (k ? 0.17f : 0.0f); q -= flr(q);
                 const float tri = 1.0f - 4.0f * std::fabs(q - 0.5f), sw = 0.5f + 0.5f * depth_ * (0.8f * tri + 0.2f * sin01(q));
                 const float f = 180.0f * exp2f_(4.7f * clampv(sw, 0.0f, 1.0f));
                 const float w = std::tan(kPi * std::min(f, 0.4f * sr_) / sr_), g1 = (w - 1.0f) / (w + 1.0f), dg = (g1 - c.g) / (float)(e - s);
@@ -193,7 +193,7 @@ public:
         if (rate > 0.03f)
         {
             const float hz = rateOf(rate, e); float lk = 0;
-            if (lockPhase(rate, e, lk)) ph_ = lk; else { ph_ += hz * (float)n / sr_; ph_ -= std::floor(ph_); }
+            if (lockPhase(rate, e, lk)) ph_ = lk; else { ph_ += hz * (float)n / sr_; ph_ -= flr(ph_); }
             if (ph_ >= 0.5f) to = 0.0f;
         }
         to += drift * drift * 0.9f * w_.step(1.1f, sr_, n);

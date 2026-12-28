@@ -23,13 +23,27 @@ public:
         ec_ = onePole(45.0f, sr);
         reset();
     }
-    void reset() { std::fill(l_.begin(), l_.end(), 0.0f); std::fill(r_.begin(), r_.end(), 0.0f); wp_ = fill_ = len_ = join_ = 0; held_ = false; x_ = env_ = 0; g_ = 1; }
+    void reset() { wp_ = fill_ = len_ = join_ = 0; held_ = false; x_ = env_ = 0; g_ = 1; }
     void process(float* L, float* R, int n, const Set& s)
     {
         if (s.hold && !held_ && x_ <= 0.0f) grab(s);
         else if (s.hold && !held_) held_ = true;                       // pressed again while fading out: pick it back up
         if (!s.hold) held_ = false;
         if (held_) mode_ = s.mode;
+        if (!held_ && x_ <= 0.0f && join_ == 0)                        // only listening
+        {
+            float e = 0;
+            for (int i = 0; i < n; ++i) e += std::fabs(L[i]) + std::fabs(R[i]);
+            env_ += std::min(1.0f, ec_ * (float)n) * (0.5f * e / (float)n - env_);
+            for (int a = 0; a < n;)
+            {
+                const int m = std::min(n - a, size_ - wp_);
+                std::memcpy(&l_[(size_t)wp_], L + a, sizeof(float) * (size_t)m); std::memcpy(&r_[(size_t)wp_], R + a, sizeof(float) * (size_t)m);
+                a += m; wp_ += m; if (wp_ >= size_) wp_ = 0;
+            }
+            fill_ = std::min(size_, fill_ + n);
+            return;
+        }
         const float st = 1.0f / std::max(32.0f, s.fade);
         for (int i = 0; i < n; ++i)
         {
@@ -70,6 +84,9 @@ private:
     {
         held_ = true; mode_ = s.mode; g_ = 1;
         seam_ = clampv((int)std::min(s.fade, 0.25f * s.len), 48, (int)(0.4f * sr_));
+        // reset() only forgets how much was recorded (wiping megabytes would stall the audio), so
+        // when Capture is pressed right after it, silence the little that is about to be read
+        for (int k = fill_; k < seam_ + 1200; ++k) { const int j = wrap(wp_ - 1 - k); l_[(size_t)j] = r_[(size_t)j] = 0.0f; }
         const int room = std::max(512, fill_ - seam_ - 64);
         len_ = clampv((int)s.len, 512, room);
         start_ = wrap(wp_ - len_);

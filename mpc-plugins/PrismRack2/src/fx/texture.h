@@ -41,7 +41,7 @@ public:
         float* io[2] = {L, R};
         for (int k = 0; k < 2; ++k)
         {
-            Ch& c = c_[k]; float* x = io[k];
+            Held<Ch> keep(c_[k]); Ch& c = keep.v; float* x = io[k];
             for (int i = 0; i < n; ++i)
             {
                 float v = lerp(x[i], sat(x[i] * dr_) * mk_ * 1.0f, std::min(1.0f, (dr_ - 1.0f) * 1.2f));
@@ -229,10 +229,10 @@ public:
         {
             s_ += 0.0025f * (sg_ - s_);
             hold_ += step_;
-            if (hold_ >= 1.0f) { hold_ -= 1.0f; hl_ = std::floor(L[i] * q_ + 0.5f) * iq_; hr_ = std::floor(R[i] * q_ + 0.5f) * iq_; }
+            if (hold_ >= 1.0f) { hold_ -= 1.0f; hl_ = flr(L[i] * q_ + 0.5f) * iq_; hr_ = flr(R[i] * q_ + 0.5f) * iq_; }
             if (rng_.uni() < pc_) crack_ = rng_.bi() * 0.18f;
             crack_ *= 0.86f;
-            ph_ += whInc_; ph_ -= std::floor(ph_);
+            ph_ += whInc_; ph_ -= flr(ph_);
             const float junk = rng_.bi() * nz_ + crack_ * (1.0f - s_) + sin01(ph_) * wh_;
             const float mono = 0.5f * (hl_ + hr_) * (1.0f - s_);                        // weak signals collapse to mono
             L[i] = c_[0].run((hl_ * s_ + mono) * lerp(0.5f, 1.0f, s_) + junk, gn_, ign_);

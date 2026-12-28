@@ -37,7 +37,7 @@ public:
         for (auto& c : c_) { c.in.set(fc * 1.25f, 0.62f, sr_); c.out.set(fc, 0.8f, sr_); c.hp.hz(75.0f, sr_); }
         lfo_.control(0.55f, 0.6f, sr_, n, false, 0);
         wob_ = drift * drift * 0.0042f * sr_ * lfo_.depth;
-        hiss_ = 0.00010f + 0.00035f * std::min(1.0f, s);
+        hiss_ = e.on ? 0.00010f + 0.00035f * std::min(1.0f, s) : 0.0f; if (!e.on) fb_ = std::min(fb_, 0.88f);
     }
     void process(float* L, float* R, int n) override
     {
@@ -79,6 +79,7 @@ public:
         want_ = std::min(timeOf(time, e), 2.95f) * sr_; if (t_ < 0) t_ = want_;
         gl_ = onePole(std::max(30.0f, e.glide * 900.0f), sr_);          // a motor changes speed slowly
         fb_ = a < 0.93f ? a * 1.02f : 0.95f + (a - 0.93f) * 1.5f;
+        if (!e.on) fb_ = std::min(fb_, 0.60f);               // three heads add up
         const float d = 0.12f + 0.88f * drift;
         wow_.control(0.7f, 0.5f, sr_, n, false, 0); flut_.control(7.3f, 0.7f, sr_, n, false, 0);
         wa_ = 0.0016f * d * d * sr_; fa_ = 0.00009f * d * sr_;
@@ -107,7 +108,7 @@ private:
     {
         float v = c.hp.process(x);
         v += 0.35f * c.bump.bp(v);
-        d_[k].write(c.lp.lp(sat(v * 1.25f + 0.05f) * 0.82f - 0.0409f));
+        d_[k].write(c.lp.lp((sat(v * 1.25f + 0.05f) - 0.0499376169f) * 0.82f));   // minus sat(0.05): silence in, silence out
     }
     Delay d_[2]; Ch c_[2]; DriftLfo wow_, flut_; Wander w_;
     float t_ = -1, want_ = 10000, gl_ = 0.0001f, fb_ = 0, wa_ = 0, fa_ = 0, rnd_ = 0, mod_ = 0, sm_ = 0.01f;
@@ -140,16 +141,16 @@ public:
         in_.reset(); hp_.reset();
     }
     static float decay(float a) { return a > 0.985f ? 120.0f : expMap(a, 0.5f, 24.0f); }
-    void control(float a, float time, float drift, const FxEnv&, int n) override
+    void control(float a, float time, float drift, const FxEnv& e, int n) override
     {
-        const float size = 0.42f + 1.25f * time, t60 = decay(a);
+        const float size = 0.42f + 1.25f * time, t60 = e.on ? decay(a) : std::min(decay(a), 7.0f);   // an endless hall ends when you switch it off
         preD_ = (0.004f + 0.11f * time * time) * sr_;
         for (int i = 0; i < N; ++i)
         {
             const float t = len(i) * size * sr_;
             if (at_[i] < 0) at_[i] = t;
             step_[i] = clampv((t - at_[i]) / (float)n, -0.25f, 0.25f);   // turning Time bends the tail instead of cutting it
-            g_[i] = std::pow(10.0f, -3.0f * t / (t60 * sr_));
+            g_[i] = db(-60.0f * t / (t60 * sr_));
             hi_[i].hz(clampv(6800.0f - 2600.0f * time, 2500.0f, 9000.0f), sr_);
             lo_[i].hz(140.0f, sr_);
         }
@@ -158,36 +159,52 @@ public:
         in_.hz(8500.0f, sr_); hp_.hz(110.0f, sr_);
         out_ = 0.62f / std::sqrt(0.6f + 0.18f * std::min(t60, 12.0f));
     }
+    // Every line is longer than a block, so a whole block can be read, mixed and written line by line.
     void process(float* L, float* R, int n) override
     {
+        float x[kBlock], side[kBlock], o[N][kBlock], sum[kBlock];
+        const float pd = std::max(1.0f, preD_);
         for (int s = 0; s < n; ++s)
         {
-            pre_.write(hp_.process(in_.process(0.5f * (L[s] + R[s]))));
-            float x = pre_.lin(std::max(1.0f, preD_));
-            for (int i = 0; i < 4; ++i)                                  // input diffusion
+            pre_.write(hp_.process(in_.process(0.5f * (L[s] + R[s])))); x[s] = pre_.lin(pd);
+            side[s] = 0.175f * (L[s] - R[s]); sum[s] = 0.0f;
+        }
+        for (int i = 0; i < 4; ++i)                                      // input diffusion
+        {
+            const int k = (int)(ap(i) * sr_) - 2; const float g = i < 2 ? 0.75f : 0.62f; float w[kBlock];
+            float t[kBlock]; d_[i].read((float)k, 0.0f, t, n, false);
+            for (int s = 0; s < n; ++s) { const float y = t[s]; w[s] = x[s] + g * y; x[s] = y - g * w[s]; }
+            d_[i].write(w, n);
+        }
+        for (int i = 0; i < N; ++i)
+        {
+            float m = 0, dm = 0, z = hi_[i].z; const float a = hi_[i].a, g = g_[i], st = step_[i]; float* const y = o[i];
+            if (i < 4)                                                   // slow movement: a straight line per block is exact enough
             {
-                const int k = (int)(ap(i) * sr_) - 2; const float g = i < 2 ? 0.75f : 0.62f;
-                const float y = d_[i].tap(k), w = x + g * y; d_[i].write(w); x = y - g * w;
+                m = mod_ + mod_ * sin01(lfo_[i].phase); lfo_[i].phase += lfo_[i].inc * (float)n; lfo_[i].phase -= flr(lfo_[i].phase);
+                dm = (mod_ + mod_ * sin01(lfo_[i].phase) - m) / (float)n;
             }
-            float o[N], sum = 0;
-            for (int i = 0; i < N; ++i)
+            l_[i].read(at_[i] + m, st + dm, y, n, i < 4);
+            at_[i] += st * (float)n;
+            for (int s = 0; s < n; ++s) { z += a * (y[s] - z); y[s] = z * g; sum[s] += y[s] * (2.0f / (float)N); }
+            hi_[i].z = z;
+        }
+        for (int i = 0; i < N; ++i)
+        {
+            float w[kBlock], z = lo_[i].z; const float a = lo_[i].a, sg = i & 1 ? 1.0f : -1.0f;
+            for (int s = 0; s < n; ++s)
             {
-                at_[i] += step_[i];
-                const float m = i < 4 ? mod_ * sin01(lfo_[i].tick()) + mod_ : 0.0f;
-                float v = i < 4 ? l_[i].cub(at_[i] + m) : l_[i].lin(at_[i]);
-                v = hi_[i].process(v);
-                o[i] = v * g_[i]; sum += o[i];
+                float v = o[i][s] - sum[s] + 0.5f * x[s] + sg * side[s];
+                z += a * (v - z); v -= 0.06f * z;                        // keeps very long tails from booming
+                w[s] = std::fabs(v) > 1.0f ? 1.6f * sat(v * 0.8f) : v;
             }
-            sum *= 2.0f / (float)N;
-            const float side = 0.35f * (L[s] - R[s]);
-            for (int i = 0; i < N; ++i)
-            {
-                float v = o[i] - sum + ((i & 1) ? x + side : x - side) * 0.5f;
-                v -= 0.06f * lo_[i].process(v);                          // keeps very long tails from booming
-                l_[i].write(std::fabs(v) > 1.0f ? 1.6f * sat(v * 0.8f) : v);
-            }
-            L[s] = (o[0] + o[2] * 0.8f - o[5] * 0.6f + o[6] * 0.9f) * out_ * 1.35f;
-            R[s] = (o[1] + o[3] * 0.8f - o[4] * 0.6f + o[7] * 0.9f) * out_ * 1.35f;
+            lo_[i].z = z; l_[i].write(w, n);
+        }
+        const float u = out_ * 1.35f;
+        for (int s = 0; s < n; ++s)
+        {
+            L[s] = (o[0][s] + o[2][s] * 0.8f - o[5][s] * 0.6f + o[6][s] * 0.9f) * u;
+            R[s] = (o[1][s] + o[3][s] * 0.8f - o[4][s] * 0.6f + o[7][s] * 0.9f) * u;
         }
     }
     void amountText(float v, char* o, size_t n) const override { const float t = decay(v); if (t > 100) std::snprintf(o, n, "ENDLESS"); else std::snprintf(o, n, t < 10 ? "%.1f s" : "%.0f s", (double)t); }
@@ -283,7 +300,7 @@ public:
     {
         want_ = ((int)(clampv(timeOf(time, e), 0.05f, 2.8f) * sr_)) & ~1;
         if (!len_) len_ = want_;
-        fb_ = 0.94f * a;
+        fb_ = e.on ? 0.94f * a : std::min(0.94f * a, 0.75f);
         wob_ = (drift * drift) * 0.006f * sr_ * w_.step(0.8f, sr_, n);
         for (auto& l : lp_) l.hz(7000.0f, sr_);
     }

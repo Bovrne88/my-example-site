@@ -19,18 +19,39 @@ constexpr int kBlock = 32;                 // control block: knobs are read ever
 constexpr float kPi = 3.14159265358979f, kTwoPi = 6.28318530717959f;
 
 template <typename T> inline T clampv(T v, T lo, T hi) { return v < lo ? lo : (v > hi ? hi : v); }
+inline float flr(float x) { const int i = (int)x; return (float)(i - (x < (float)i)); }     // floor() is a library call on 32-bit MPCs
 inline float lerp(float a, float b, float t) { return a + (b - a) * t; }
-inline float db(float d) { return std::pow(10.0f, d * 0.05f); }
-inline float exp2f_(float x) { return std::exp2(clampv(x, -40.0f, 40.0f)); }
+// 2^x to 7 digits without calling the maths library: the control code needs dozens per block,
+// and on a 32-bit MPC each library call costs about as much as a hundred multiplies.
+inline float exp2f_(float x)
+{
+    x = clampv(x, -40.0f, 40.0f);
+    const float fi = flr(x), f = x - fi;
+    union { float f; uint32_t i; } u; u.i = (uint32_t)((int)fi + 127) << 23;
+    return u.f * (1.0f + f * (0.6931472f + f * (0.2402265f + f * (0.0555041f + f * (0.0096181f + f * (0.0013334f + f * 0.0001707f))))));
+}
+inline float db(float d) { return exp2f_(d * 0.16609640f); }
 inline float expMap(float t, float lo, float hi) { return lo * exp2f_(std::log2(hi / lo) * clampv(t, 0.0f, 1.0f)); }
-inline float onePole(float ms, float sr) { return ms <= 0.0f ? 1.0f : 1.0f - std::exp(-1.0f / (ms * 0.001f * sr)); }
+inline float rise(float y)                                                // 1 - e^-y, exact for tiny y too
+{
+    return y < 0.2f ? y * (1.0f - y * (0.5f - y * (0.1666667f - y * 0.0416667f))) : 1.0f - exp2f_(-1.4426950f * y);
+}
+inline float onePole(float ms, float sr) { return ms <= 0.0f ? 1.0f : rise(1000.0f / (ms * sr)); }
+
+// Four floats at once. Written out by hand because compilers do not use the vector unit of a
+// 32-bit MPC for float code on their own.
+typedef float V4 __attribute__((vector_size(16)));
+inline V4 load4(const float* p) { V4 v; std::memcpy(&v, p, 16); return v; }
+
+// Works on a copy that lives in registers and puts it back at the end of the block.
+template <typename T> struct Held { T v; T& home; explicit Held(T& t) : v(t), home(t) {} ~Held() { home = v; } Held(const Held&) = delete; };
 inline float sq(float x) { return x * x; }
 inline float smooth01(float t) { t = clampv(t, 0.0f, 1.0f); return t * t * (3.0f - 2.0f * t); }
 
 // sin(2 pi p), p in turns; 5th-order fit, error < 0.0002.
 inline float sin01(float p)
 {
-    p -= std::floor(p + 0.5f);                       // -0.5 .. 0.5
+    p -= flr(p + 0.5f);                       // -0.5 .. 0.5
     const float x = p < -0.25f ? -0.5f - p : (p > 0.25f ? 0.5f - p : p);
     const float y = x * kTwoPi, y2 = y * y;
     return y * (1.0f + y2 * (-0.16665835f + y2 * (0.00831450f + y2 * -0.000185587f)));
@@ -48,7 +69,7 @@ inline float fastLog2(float x)
 inline float fastExp2(float x)
 {
     x = clampv(x, -60.0f, 60.0f);
-    const float fi = std::floor(x), f = x - fi;
+    const float fi = flr(x), f = x - fi;
     union { float f; uint32_t i; } u; u.i = (uint32_t)((int)fi + 127) << 23;
     return u.f * (1.0f + f * (0.69315f + f * (0.24015f + f * (0.05580f + f * 0.01090f))));
 }
@@ -88,14 +109,34 @@ class Delay
 {
 public:
     static size_t need(float samples) { size_t n = 16; while (n < (size_t)samples + 8) n <<= 1; return n; }
-    void bind(Arena& a, float samples) { size_ = (int)need(samples); mask_ = size_ - 1; buf_ = a.take((size_t)size_); clear(); }
-    void clear() { if (buf_) std::memset(buf_, 0, sizeof(float) * (size_t)size_); pos_ = 0; }
+    void bind(Arena& a, float samples) { size_ = (int)need(samples); float* p = a.take((size_t)size_); if (!p) { p = none_; size_ = 16; } buf_ = p; mask_ = size_ - 1; clear(); }
+    void clear() { std::memset(buf_, 0, sizeof(float) * (size_t)size_); pos_ = 0; }
     float maxDelay() const { return (float)(size_ - 6); }
-    void write(float x) { if (buf_) { buf_[pos_] = x; pos_ = (pos_ + 1) & mask_; } }
-    float tap(int d) const { return buf_ ? buf_[(pos_ - d) & mask_] : 0.0f; }      // d >= 1
+    void write(float x) { buf_[pos_] = x; pos_ = (pos_ + 1) & mask_; }
+    void write(const float* x, int n)
+    {
+        const int a = std::min(n, size_ - pos_);
+        std::memcpy(buf_ + pos_, x, sizeof(float) * (size_t)a); std::memcpy(buf_, x + a, sizeof(float) * (size_t)(n - a));
+        pos_ = (pos_ + n) & mask_;
+    }
+    // n samples in one go, before they are written: only for delays longer than n
+    void read(float d, float step, float* o, int n, bool cubic) const
+    {
+        const float* const b = buf_; const int M = mask_, P = pos_;
+        d = clampv(d, (float)n + 3.0f, maxDelay() - (float)n);
+        for (int s = 0; s < n; ++s)
+        {
+            d += step;
+            const int i = (int)d, k = P + s - i; const float f = d - (float)i, y1 = b[k & M], y2 = b[(k - 1) & M];
+            if (!cubic) { o[s] = y1 + f * (y2 - y1); continue; }
+            const float y0 = b[(k + 1) & M], y3 = b[(k - 2) & M];
+            const float c1 = 0.5f * (y2 - y0), c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3, c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
+            o[s] = ((c3 * f + c2) * f + c1) * f + y1;
+        }
+    }
+    float tap(int d) const { return buf_[(pos_ - d) & mask_]; }      // d >= 1
     float lin(float d) const
     {
-        if (!buf_) return 0.0f;
         d = clampv(d, 1.0f, maxDelay());
         const int i = (int)d; const float f = d - (float)i;
         const float a = buf_[(pos_ - i) & mask_], b = buf_[(pos_ - i - 1) & mask_];
@@ -103,7 +144,6 @@ public:
     }
     float cub(float d) const                                                        // 4-point Hermite
     {
-        if (!buf_) return 0.0f;
         d = clampv(d, 2.0f, maxDelay());
         const int i = (int)d; const float f = d - (float)i;
         const float a = buf_[(pos_ - i + 1) & mask_], b = buf_[(pos_ - i) & mask_];
@@ -112,15 +152,18 @@ public:
         return ((c3 * f + c2) * f + c1) * f + b;
     }
 private:
-    float* buf_ = nullptr;
+    float none_[16] = {}; float* buf_ = none_;         // never null, so reading needs no check
     int size_ = 16, mask_ = 15, pos_ = 0;
+public:
+    Delay() {}
+    Delay(const Delay&) = delete; Delay& operator=(const Delay&) = delete;
 };
 
 // ---- filters ---------------------------------------------------------------
 struct LP1
 {
     float z = 0.0f, a = 1.0f;
-    void hz(float f, float sr) { a = 1.0f - std::exp(-kTwoPi * clampv(f, 1.0f, 0.45f * sr) / sr); }
+    void hz(float f, float sr) { a = rise(kTwoPi * clampv(f, 1.0f, 0.45f * sr) / sr); }
     float process(float x) { z += a * (x - z); return z; }
     void reset() { z = 0.0f; }
 };
@@ -136,7 +179,8 @@ struct Svf                                        // trapezoidal state-variable 
     float a1 = 1, a2 = 0, a3 = 0, k = 1.4f, ic1 = 0, ic2 = 0;
     void set(float hz, float q, float sr)
     {
-        const float g = std::tan(kPi * clampv(hz, 12.0f, 0.46f * sr) / sr);
+        const float w = kPi * clampv(hz, 12.0f, 0.46f * sr) / sr, w2 = w * w;
+        const float g = w * (10395.0f + w2 * (-1260.0f + w2 * 21.0f)) / (10395.0f + w2 * (-4725.0f + w2 * (210.0f - w2)));   // tan(w)
         k = 1.0f / clampv(q, 0.3f, 60.0f);
         a1 = 1.0f / (1.0f + g * (g + k)); a2 = g * a1; a3 = g * a2;
     }
@@ -150,6 +194,7 @@ struct Svf                                        // trapezoidal state-variable 
     float bp(float x) { float l, b, h; run(x, l, b, h); return b; }
     float hp(float x) { float l, b, h; run(x, l, b, h); return h; }
     void reset() { ic1 = ic2 = 0.0f; }
+    void like(const Svf& o) { a1 = o.a1; a2 = o.a2; a3 = o.a3; k = o.k; }     // the other channel: same settings, own memory
 };
 struct Tilt                                       // one-knob tone: dark <- flat -> bright
 {
@@ -200,11 +245,11 @@ struct DriftLfo
         if (lock)                                  // follow the beat, pulled gently so nothing jumps
         {
             float d = lockPhase + 0.12f * drift * n1 - phase;
-            d -= std::floor(d + 0.5f);
+            d -= flr(d + 0.5f);
             inc += d * 0.12f / (float)n;
         }
     }
-    float tick() { phase += inc; phase -= std::floor(phase); return phase; }
+    float tick() { phase += inc; phase -= flr(phase); return phase; }
 };
 
 // ---- 2x oversampler: 31-tap half-band, only 8 multiplies each way ----------
@@ -223,6 +268,7 @@ public:
             s += 2.0f * h_[j];
         }
         for (float& v : h_) v *= 0.5f / s;        // odd taps sum to exactly 0.5
+        for (int j = 0; j < 8; ++j) t_[j] = t_[15 - j] = h_[j];
         reset();
     }
     void reset() { std::memset(u_, 0, sizeof u_); std::memset(e_, 0, sizeof e_); std::memset(o_, 0, sizeof o_); p_ = q_ = 0; }
@@ -230,23 +276,23 @@ public:
     {
         p_ = (p_ + 15) & 15; u_[p_] = u_[p_ + 16] = x;
         const float* z = u_ + p_;                 // z[0] newest
-        float acc = 0;
-        for (int j = 0; j < 8; ++j) acc += h_[j] * (z[j] + z[15 - j]);
-        a = 2.0f * acc; b = z[7];
+        a = 2.0f * fir(z); b = z[7];
     }
     float down(float a, float b)
     {
         q_ = (q_ + 15) & 15;
         e_[q_] = e_[q_ + 16] = a;
-        const float* z = e_ + q_;
-        float acc = 0;
-        for (int j = 0; j < 8; ++j) acc += h_[j] * (z[j] + z[15 - j]);
-        const float y = acc + 0.5f * o_[(q_ + 8) & 15];   // odd-phase sample 8 frames ago
+        const float y = fir(e_ + q_) + 0.5f * o_[(q_ + 8) & 15];   // odd-phase sample 8 frames ago
         o_[q_] = b;
         return y;
     }
 private:
-    float h_[8], u_[32], e_[32], o_[16];
+    float fir(const float* z) const
+    {
+        const V4 s = load4(t_) * load4(z) + load4(t_ + 4) * load4(z + 4) + load4(t_ + 8) * load4(z + 8) + load4(t_ + 12) * load4(z + 12);
+        return (s[0] + s[1]) + (s[2] + s[3]);
+    }
+    float t_[16], h_[8], u_[32], e_[32], o_[16];
     int p_ = 0, q_ = 0;
 };
 

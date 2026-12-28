@@ -99,6 +99,8 @@ Save your own with the MPC's preset browser; gestures and finish are saved too.
 
 - The MPC gives effects no MIDI, so there is no MIDI clock or MIDI control inside the plugin. Tempo comes from the MPC, Tap or Manual; every control can be automated by the MPC.
 - Ember's effects delay the sound by 0.3 ms, Cassette by 8 ms, Broken by about 10 ms, Pitch by up to 50 ms, Vibrato by as much as its depth needs.
+- Switching a pedal off lets its echoes fade; runaway repeats and the endless hall wind down instead of ringing for ever.
+- CPU: a preset uses 0.7 % of a 2.1 GHz server core on average, the heaviest four pedals 1.7 %. By the SDK's rule of thumb that is roughly 10–17 % and 25–40 % of one core on a 32-bit MPC (MPC One, Live, X). If one ever crackles, switch off a pedal you are not using: a pedal that is off costs nothing.
 - True bypass is a bit-exact copy of the input. It is software, not a relay.
 - On an MPC Sample (effects run there without a screen): knobs are Ember, Sway and Halo Amount; with SHIFT, Grain Amount, Halo Mix and master Mix.
 
@@ -109,9 +111,12 @@ python <sdk>/tools/build.py <this folder> --target native      # parameter list
 python tools/make_skin.py                                       # renders + layout -> skins/
 python <sdk>/tools/build.py <this folder>                       # both MPC builds
 sh tests/run.sh <sdk>                                           # every test
+sh tests/cost.sh <sdk>                                          # work per effect, needs valgrind
 sh tools/render_all.sh                                          # 3D artwork, about an hour (pip install bpy numpy pillow)
 sh tools/preview.sh <sdk> /tmp/preview                          # draw the pages on a computer
 ```
+
+`tests/golden.cpp` records every effect so an optimisation can be proved not to change the sound.
 
 `src/fx` effects · `src/core` pedal, capture, gesture, DSP blocks · `tools/layout.py` every
 position on screen, shared by the renderer and the touch zones.

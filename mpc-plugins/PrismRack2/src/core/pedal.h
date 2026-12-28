@@ -43,27 +43,54 @@ public:
             on_ = on ? 1.0f : 0.0f; fresh_ = false;
             const int l = fx_[cur_]->latency();                 // start from the clean signal and fade the effect in
             fade_ = 0.0f; ramp_ = 0.0f; prime_ = l ? l + 32 : 0;
+            if (!on) { idle_ = true; fade_ = 1.0f; }
         }
         a_ += kc_ * (amount - a_); m_ += kc_ * (main - m_); d_ += kc_ * (drift - d_);
         mixT_ = mix; lvT_ = lv; onT_ = on ? 1.0f : 0.0f;
         trails_ = trails && fx_[cur_]->tails();
-        env_ = e;
-        if (!idle_) fx_[cur_]->control(a_, m_, d_, e, n);
+        env_ = e; env_.on = on;
+        if (!idle_) fx_[cur_]->control(a_, m_, d_, env_, n);
     }
 
     void process(float* L, float* R, int n)
     {
         Effect* f = fx_[cur_].get();
-        if (onT_ == 0.0f && on_ <= 0.0f && want_ == cur_ && fade_ >= 1.0f && (idle_ || !trails_))
+        if (onT_ == 0.0f && on_ <= 0.0f)                          // off: asleep, or ringing out
         {
-            if (!idle_) { f->reset(); idle_ = true; }
-            store(L, R, n); act_ = 0; return;
+            if (want_ != cur_) { load(want_); idle_ = true; fade_ = 1.0f; }
+            else if (fade_ >= 1.0f && !trails_ && !idle_) { f->reset(); idle_ = true; }
+            if (idle_) { act_ = 0; return; }
         }
-        if (onT_ == 0.0f && on_ <= 0.0f && want_ != cur_) { load(want_); idle_ = true; fade_ = 1.0f; store(L, R, n); act_ = 0; return; }
         if (idle_) { idle_ = false; quiet_ = 0; f->reset(); f->control(a_, m_, d_, env_, n); ramp_ = 0.0f; prime_ = f->latency() ? f->latency() + 32 : 0; if (prime_) fade_ = 0.0f; }
 
         const int lat = std::min(f->latency(), kDry - 1);
-        float yl[kBlock], yr[kBlock], wl[kBlock], wr[kBlock];
+        const bool add = f->additive();
+        const float dm = (mixT_ - mix_) / (float)n, dv = (lvT_ - lv_) / (float)n;
+        float yl[kBlock], yr[kBlock], wl[kBlock], wr[kBlock], pk = 0;
+        // Nearly always nothing is switching: just the effect, Mix and Level.
+        if (on_ == 1.0f && onT_ == 1.0f && ramp_ >= 1.0f && fade_ >= 1.0f && want_ == cur_)
+        {
+            if (lat) for (int i = 0; i < n; ++i)
+            {
+                dl_[(size_t)dp_] = L[i]; dr_[(size_t)dp_] = R[i];
+                const int rp = (dp_ - lat) & (kDry - 1); yl[i] = dl_[(size_t)rp]; yr[i] = dr_[(size_t)rp]; dp_ = (dp_ + 1) & (kDry - 1);
+            }
+            else { std::memcpy(yl, L, sizeof(float) * (size_t)n); std::memcpy(yr, R, sizeof(float) * (size_t)n); }
+            std::memcpy(wl, L, sizeof(float) * (size_t)n); std::memcpy(wr, R, sizeof(float) * (size_t)n);
+            f->process(wl, wr, n);
+            const auto wet = [add](float m) { return add ? std::min(1.0f, 2.0f * m) : m; };
+            const auto dry = [add](float m) { return add ? std::min(1.0f, 2.0f - 2.0f * m) : 1.0f - m; };
+            float w = wet(mix_) * lv_, d = dry(mix_) * lv_;
+            const float w1 = wet(mixT_) * lvT_, d1 = dry(mixT_) * lvT_, dw = (w1 - w) / (float)n, dd = (d1 - d) / (float)n;
+            for (int i = 0; i < n; ++i)
+            {
+                w += dw; d += dd;
+                pk = std::max(pk, std::fabs(wl[i]) + std::fabs(wr[i]));
+                L[i] = yl[i] * d + wl[i] * w; R[i] = yr[i] * d + wr[i] * w;
+            }
+            mix_ = mixT_; lv_ = lvT_; act_ = pk; return;
+        }
+
         float o = on_;
         for (int i = 0; i < n; ++i)
         {
@@ -78,9 +105,7 @@ public:
         }
         f->process(wl, wr, n);
 
-        const bool add = f->additive();
-        const float dm = (mixT_ - mix_) / (float)n, dv = (lvT_ - lv_) / (float)n;
-        float pk = 0; o = on_;
+        o = on_;
         for (int i = 0; i < n; ++i)
         {
             mix_ += dm; lv_ += dv;
@@ -106,7 +131,6 @@ public:
     float activity() const { return act_; }
 
 private:
-    void store(const float* L, const float* R, int n) { for (int i = 0; i < n; ++i) { dl_[(size_t)dp_] = L[i]; dr_[(size_t)dp_] = R[i]; dp_ = (dp_ + 1) & (kDry - 1); } }
     void load(int t) { cur_ = t; arena_.rewind(); fx_[cur_]->bind(arena_); fx_[cur_]->reset(); const int l = fx_[cur_]->latency(); prime_ = l ? l + 32 : 0; ramp_ = 0; }
     std::unique_ptr<Effect> fx_[kFx];
     Arena arena_; std::vector<float> dl_, dr_; FxEnv env_;

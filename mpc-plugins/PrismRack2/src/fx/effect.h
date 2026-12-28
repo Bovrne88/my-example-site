@@ -19,6 +19,7 @@ struct FxEnv
     bool locked = false;          // a clock is running: ppq is valid
     double ppq = 0.0;
     float glide = 0.15f;          // seconds for delay times to settle after a change
+    bool on = true;               // false while only the tail is ringing: no new hiss, and runaway repeats wind down
 };
 
 struct Div { const char* name; float beats; };

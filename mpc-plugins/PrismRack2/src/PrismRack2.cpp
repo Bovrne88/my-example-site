@@ -230,20 +230,22 @@ public:
             }
             idle_ = false;
             float b = byp_;
-            for (int i = 0; i < n; ++i)
+            const bool moving = b != 0.0f || bt != 0.0f;            // bypass is on or crossfading
+            if (mode == 0 && moving) for (int i = 0; i < n; ++i) { b += clampv(bt - b, -bs, bs); xl[i] *= 1 - b; xr[i] *= 1 - b; }
+            if (lcOn_ != 0.0f || lcNow_ > 1e-5f) for (int i = 0; i < n; ++i)
             {
-                if (mode == 0) { b += clampv(bt - b, -bs, bs); xl[i] *= 1 - b; xr[i] *= 1 - b; }
                 const float hl = lc_[0].hp(xl[i]), hr = lc_[1].hp(xr[i]);
                 lcNow_ += 0.004f * (lcOn_ - lcNow_);
                 xl[i] += lcNow_ * (hl - xl[i]); xr[i] += lcNow_ * (hr - xr[i]);
-                dl[i] = xl[i]; dr[i] = xr[i];
             }
-            for (int i = 0; i < n; ++i) envNow_ = fenv_.process(0.5f * (xl[i] + xr[i]));
+            else { lcNow_ = 0; lc_[0].reset(); lc_[1].reset(); }
+            std::memcpy(dl, xl, sizeof(float) * (size_t)n); std::memcpy(dr, xr, sizeof(float) * (size_t)n);
+            if (fmode_ | fmodeT_) for (int i = 0; i < n; ++i) envNow_ = fenv_.process(0.5f * (xl[i] + xr[i]));
             const bool pre = getInt(kCapPoint) == 1;
             if (pre) cap_.process(xl, xr, n, cs_);
             std::memcpy(y0, xl, sizeof(float) * (size_t)n); std::memcpy(y1, xr, sizeof(float) * (size_t)n);
             for (int k = 0; k < 4; ++k) ped_[ord_[order_][k]].process(y0, y1, n);
-            for (int i = 0; i < n; ++i)                             // new order: fade to clean, swap, fade back
+            if (ofade_ < 1.0f || orderT_ != order_) for (int i = 0; i < n; ++i)   // new order: fade to clean, swap, fade back
             {
                 ofade_ = clampv(ofade_ + (orderT_ != order_ ? -fade_ : fade_), 0.0f, 1.0f);
                 y0[i] = lerp(xl[i], y0[i], ofade_); y1[i] = lerp(xr[i], y1[i], ofade_);
@@ -253,7 +255,7 @@ public:
             if (!pre) cap_.process(y0, y1, n, cs_);
             const float m1 = mx_ + 0.15f * (get(kMix) * 0.01f - mx_), w1 = wd_ + 0.15f * (get(kWidth) * 0.01f - wd_), u = 1.0f / (float)n;
             const float dm = (m1 - mx_) * u, dw = (w1 - wd_) * u, dog = (o1 - og_) * u;
-            b = byp_;
+            b = byp_; float ok = 0;
             for (int i = 0; i < n; ++i)
             {
                 mx_ += dm; wd_ += dw; og_ += dog;
@@ -262,13 +264,15 @@ public:
                 l = (mid + sd) * og_; r = (mid - sd) * og_;
                 if (std::fabs(l) > 1 || std::fabs(r) > 1) clip = true;
                 l = limit(l); r = limit(r);
-                b += clampv(bt - b, -bs, bs);
-                if (mode == 0) { l += b * rl[i]; r += b * rr[i]; }
+                if (moving) b += clampv(bt - b, -bs, bs);
+                if (!moving) {}
+                else if (mode == 0) { l += b * rl[i]; r += b * rr[i]; }
                 else { const float pl = mode == 1 ? limit(rl[i] * og_) : rl[i], pr = mode == 1 ? limit(rr[i] * og_) : rr[i]; l = lerp(l, pl, b); r = lerp(r, pr, b); }
-                if (!std::isfinite(l) || !std::isfinite(r)) { l = r = 0; panic_ = true; }
+                ok += l * 0.0f + r * 0.0f;                          // stays 0 unless something is not a number
                 oL[at + i] = l; oR[at + i] = r;
                 pk[2] = std::max(pk[2], std::fabs(l)); pk[3] = std::max(pk[3], std::fabs(r));
             }
+            if (!(ok == 0.0f)) { for (int i = 0; i < n; ++i) oL[at + i] = oR[at + i] = 0; for (float& p : pk) if (!std::isfinite(p)) p = 0; panic_ = true; }
             byp_ = b; mx_ = m1; wd_ = w1; og_ = o1;
             if (panic_) { panic_ = false; for (auto& p : ped_) p.reset(); cap_.reset(); for (auto& f : flt_) f.reset(); for (auto& f : flt2_) f.reset(); for (auto& f : lc_) f.reset(); }
         }
@@ -352,15 +356,16 @@ private:
         beat_ = (float)(q - std::floor(q));
         FxEnv e; e.sr = sr_; e.bpm = bpm_; e.sync = getInt(kSync) == 1; e.locked = run_ || getInt(kTSrc) != 0; e.ppq = q; e.glide = glide(get(kGlide));
 
-        buttons();
+        if ((scan_ -= n) <= 0) { scan_ = 256; buttons(); }            // 170 times a second is plenty for fingers
 
-        float v[Gesture::kLanes]; for (int l = 0; l < Gesture::kLanes; ++l) v[l] = getNormalised(laneParam(l));
-        Gesture::In g; g.rec = getBool(kGRec); g.play = getBool(kGPlay); g.clear = clrB_(getBool(kGClear), now_, sr_); g.slot = getInt(kGSlot);
+        Gesture::In g; g.rec = getBool(kGRec); g.play = getBool(kGPlay);
+        float v[Gesture::kLanes] = {};
+        if (g.rec || g.play || gest_.recording()) for (int l = 0; l < Gesture::kLanes; ++l) v[l] = getNormalised(laneParam(l)); g.clear = clrB_(getBool(kGClear), now_, sr_); g.slot = getInt(kGSlot);
         g.speed = kSpeeds[clampv(getInt(kGSpeed), 0, 4)]; g.bars = kBars[clampv(getInt(kGSync), 0, 3)]; g.beatsPerBar = bar_; g.bpm = bpm_; g.sr = sr_; g.clock = e.locked; g.ppq = q; g.v = v;
         const bool was = gest_.recording();
         gest_.process(g, n);
         if (was && !gest_.recording()) { if (g.rec) put(kGRec, 0); if (gest_.hasData() && !g.play && !g.clear) put(kGPlay, 1); }   // loops as soon as it is recorded
-        for (int l = 0; l < Gesture::kLanes; ++l)
+        if (gest_.playing()) for (int l = 0; l < Gesture::kLanes; ++l)
             if (gest_.drives(l) && std::fabs(gest_.value(l) - v[l]) > 1e-4f) { setNormalised(laneParam(l), gest_.value(l)); tell_[laneParam(l)] = true; }
 
         const bool trails = getInt(kBypMode) == 0;
@@ -369,15 +374,19 @@ private:
         orderT_ = clampv(getInt(kOrder), 0, 23);
 
         // filter: frequency smoothed in octaves, pushed by the input envelope
+        fmodeT_ = clampv(getInt(kFMode), 0, 3);
+        if (fmode_ | fmodeT_) {
         const float en = get(kFEnv) * 0.01f * 5.0f * envNow_ * 2.5f / (1.0f + envNow_ * 2.5f);
         ffreq_ += 0.06f * (std::log2(get(kFFreq)) - ffreq_);
         const float hz = exp2f_(clampv(ffreq_ + en, 4.3f, 14.3f)), r = get(kFReso) * 0.01f;
-        fmodeT_ = clampv(getInt(kFMode), 0, 3);
-        for (int k = 0; k < 2; ++k) { flt_[k].set(hz, 0.60f + 9.0f * r * r * r + 1.2f * r, sr_); flt2_[k].set(hz, 0.58f, sr_); tilt_[k].set(tiltOf(ffreq_ + en), sr_, 12.0f, 700.0f); }
+        flt_[0].set(hz, 0.60f + 9.0f * r * r * r + 1.2f * r, sr_); flt_[1].like(flt_[0]);
+        flt2_[0].set(hz, 0.58f, sr_); flt2_[1].like(flt2_[0]);
+        for (auto& t : tilt_) t.set(tiltOf(ffreq_ + en), sr_, 12.0f, 700.0f);
+        }
+        else if (scan_ == 256) ffreq_ = std::log2(get(kFFreq));            // off: just remember where the knob is
         const float lc = get(kLowCut);
-        lcHz_ += 0.08f * (std::log2(lc) - lcHz_);
-        for (auto& f : lc_) f.set(exp2f_(lcHz_), 0.707f, sr_);
         lcOn_ = lc > 20.5f ? 1.0f : 0.0f;
+        if (lcOn_ != 0.0f || lcNow_ > 0.0f) { lcHz_ += 0.08f * (std::log2(lc) - lcHz_); lc_[0].set(exp2f_(lcHz_), 0.707f, sr_); lc_[1].like(lc_[0]); }
 
         cs_.hold = getBool(kCap); cs_.mode = getInt(kCapMode);
         const int L = getInt(kCapLen);
@@ -484,7 +493,7 @@ private:
     float sr_ = 44100, fade_ = 0.004f, ofade_ = 1, ffade_ = 1, ffreq_ = 10, envNow_ = 0, lcOn_ = 0, lcNow_ = 0, lcHz_ = 4.32f, byp_ = 0, ig_ = 1, og_ = 1, mx_ = 1, wd_ = 1;
     float bpm_ = 120, tapBpm_ = 120, bar_ = 4, beat_ = 0, tapH_[4] = {}; std::atomic<float> bpmShow_{120.0f};
     double ppq_ = 0; int64_t now_ = 0, tapAt_ = -(int64_t(1) << 40); int tapN_ = 0; bool run_ = false, idle_ = false, panic_ = false, refresh_ = false;
-    Press tapB_, clrB_; bool menu_[5] = {}, tell_[kNum] = {};
+    int scan_ = 0; Press tapB_, clrB_; bool menu_[5] = {}, tell_[kNum] = {};
     float m_[4] = {}, act_[4] = {}, seen_[kDispEnd - kInL] = {}; int clipT_ = 0, hold_ = 0, next_ = 0; uint32_t frame_ = 0;
 };
 

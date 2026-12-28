@@ -60,7 +60,7 @@ public:
         float pi = 0, po = 0;
         for (int k = 0; k < 2; ++k)
         {
-            Ch& c = c_[k]; float* x = io[k];
+            Held<Ch> keep(c_[k]); Ch& c = keep.v; float* x = io[k];
             float mk = mk_;
             for (int i = 0; i < n; ++i)
             {
@@ -156,7 +156,7 @@ public:
         const float mk0 = mk_;
         for (int k = 0; k < 2; ++k)
         {
-            Ch& c = c_[k]; float* x = io[k]; float mk = mk0;
+            Held<Ch> keep(c_[k]); Ch& c = keep.v; float* x = io[k]; float mk = mk0;
             for (int i = 0; i < n; ++i)
             {
                 pi += x[i] * x[i];
