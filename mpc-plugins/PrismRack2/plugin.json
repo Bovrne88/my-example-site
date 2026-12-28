@@ -1,7 +1,7 @@
 {
   "name": "Prism Rack 2",
   "manufacturer": "Brito Worx",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "sdk-version": "1.2",
   "format": "vst2",
   "kind": "effect",
@@ -9,16 +9,38 @@
   "numInputs": 2,
   "numOutputs": 2,
   "category": "Effect",
-  "shortName": "Prism Rack 2",
+  "shortName": "Prism Rack2",
   "knobs": [
-    { "parameter": 0, "label": "Gain" },
-    { "parameter": 1, "label": "Tone" },
-    { "parameter": 2, "label": "Mix" }
+    {
+      "parameter": 8,
+      "label": "Ember"
+    },
+    {
+      "parameter": 15,
+      "label": "Sway"
+    },
+    {
+      "parameter": 22,
+      "label": "Halo"
+    }
   ],
-  "shiftKnobs": [],
+  "shiftKnobs": [
+    {
+      "parameter": 29,
+      "label": "Grain"
+    },
+    {
+      "parameter": 25,
+      "label": "Halo Mix"
+    },
+    {
+      "parameter": 3,
+      "label": "Mix"
+    }
+  ],
   "file32": "VST/prism-rack-2-arm32.so",
   "file64": "VST/prism-rack-2-arm64.so",
-  "description": "Prism Rack 2: a gain / tone / mix effect for the MPC. Describe your plugin here.",
+  "description": "Four pedals in a rack: character, movement, space and texture, 20 effects in any order, with Capture looping, Gesture knob recording and a master filter.",
   "author": "Brito Worx",
   "url": "",
   "license": "MIT"

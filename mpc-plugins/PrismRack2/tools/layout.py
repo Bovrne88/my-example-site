@@ -71,7 +71,7 @@ UNITS = {
     "setup": [
         ("PEDAL LEVELS", [("knob", "A Level", "EMBER"), ("knob", "B Level", "SWAY"), ("knob", "C Level", "HALO"), ("knob", "D Level", "GRAIN")]),
         ("CAPTURE SETUP", [("step", "Cap Point", "RECORD FROM"), ("knob", "Cap Time", "FREE TIME"), ("knob", "Cap Fade", "FADE"), ("knob", "Cap Decay", "DECAY")]),
-        ("TEMPO", [("step", "Tempo Src", "SOURCE"), ("knob", "Manual BPM", "MANUAL"), ("step", "Sync", "KNOB SYNC"), ("knob", "Swing", "SWING")]),
+        ("TEMPO", [("step", "Tempo Src", "SOURCE"), ("knob", "Manual BPM", "MANUAL"), ("step", "Sync", "KNOB SYNC"), ("knob", "Glide", "TIME GLIDE")]),
         ("SYSTEM", [("step", "Input Cal", "INPUT TYPE"), ("step", "Finish", "FINISH"), ("knob", "Width", "WIDTH"), ("knob", "Low Cut", "LOW CUT")]),
     ],
 }
