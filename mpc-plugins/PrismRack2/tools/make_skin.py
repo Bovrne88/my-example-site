@@ -172,6 +172,14 @@ def glow_disc(w, h, cx, cy, r, col, power=1.0, halo=2.6):
     return Image.fromarray(np.dstack([rgb, a * 255]).clip(0, 255).astype(np.uint8), "RGBA")
 
 
+def grade(im):
+    """A gentle S-curve and a little more colour, as a photographer would do."""
+    x = np.asarray(im).astype(np.float32) / 255
+    x = x + 0.55 * (x * x * (3 - 2 * x) - x)
+    g = x.mean(-1, keepdims=True)
+    return Image.fromarray((np.clip(g + (x - g) * 1.10, 0, 1) * 255 + 0.5).astype(np.uint8))
+
+
 def art(renders):
     if os.path.isdir(OUT):
         shutil.rmtree(OUT)
@@ -182,7 +190,7 @@ def art(renders):
             f = os.path.join(renders, "%s_%d.png" % (pg, t))
             im = Image.open(f).convert("RGB") if os.path.exists(f) else Image.new("RGB", (L.W, L.H), (40 + 8 * t, 42, 46))
             im = im.resize((L.W, L.H), Image.LANCZOS) if im.size != (L.W, L.H) else im
-            im.save(os.path.join(OUT, "%s_%d.jpg" % (pg, t)), quality=93, subsampling=0)
+            grade(im).save(os.path.join(OUT, "%s_%d.jpg" % (pg, t)), quality=93, subsampling=0)
     for k in ("0", "1", "2", "3", "0s"):
         f = os.path.join(renders, "knob_%s.png" % k)
         b = L.KNOB_S_BOX if k.endswith("s") else L.KNOB_BOX
