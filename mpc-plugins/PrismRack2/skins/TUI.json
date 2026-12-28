@@ -717,30 +717,30 @@
    {
     "key": "Parameter 6",
     "value": [
-     "A > B > C > D",
-     "A > B > D > C",
-     "A > C > B > D",
-     "A > C > D > B",
-     "A > D > B > C",
-     "A > D > C > B",
-     "B > A > C > D",
-     "B > A > D > C",
-     "B > C > A > D",
-     "B > C > D > A",
-     "B > D > A > C",
-     "B > D > C > A",
-     "C > A > B > D",
-     "C > A > D > B",
-     "C > B > A > D",
-     "C > B > D > A",
-     "C > D > A > B",
-     "C > D > B > A",
-     "D > A > B > C",
-     "D > A > C > B",
-     "D > B > A > C",
-     "D > B > C > A",
-     "D > C > A > B",
-     "D > C > B > A"
+     "E > S > H > G",
+     "E > S > G > H",
+     "E > H > S > G",
+     "E > H > G > S",
+     "E > G > S > H",
+     "E > G > H > S",
+     "S > E > H > G",
+     "S > E > G > H",
+     "S > H > E > G",
+     "S > H > G > E",
+     "S > G > E > H",
+     "S > G > H > E",
+     "H > E > S > G",
+     "H > E > G > S",
+     "H > S > E > G",
+     "H > S > G > E",
+     "H > G > E > S",
+     "H > G > S > E",
+     "G > E > S > H",
+     "G > E > H > S",
+     "G > S > E > H",
+     "G > S > H > E",
+     "G > H > E > S",
+     "G > H > S > E"
     ]
    },
    {
@@ -1751,7 +1751,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v A Effect",
+        "name": "v Ember Effect",
         "type": "Label",
         "data": {
          "version": 1,
@@ -1879,7 +1879,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v A Amount",
+        "name": "v Ember Amount",
         "type": "Label",
         "data": {
          "version": 1,
@@ -1948,7 +1948,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v A Tilt",
+        "name": "v Ember Tilt",
         "type": "Label",
         "data": {
          "version": 1,
@@ -2017,7 +2017,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v A Sens",
+        "name": "v Ember Sens",
         "type": "Label",
         "data": {
          "version": 1,
@@ -2086,7 +2086,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v A Mix",
+        "name": "v Ember Mix",
         "type": "Label",
         "data": {
          "version": 1,
@@ -2184,7 +2184,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "b A On",
+        "name": "b Ember On",
         "type": "Button",
         "data": {
          "version": 2,
@@ -2213,7 +2213,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v B Effect",
+        "name": "v Sway Effect",
         "type": "Label",
         "data": {
          "version": 1,
@@ -2341,7 +2341,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v B Amount",
+        "name": "v Sway Amount",
         "type": "Label",
         "data": {
          "version": 1,
@@ -2410,7 +2410,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v B Rate",
+        "name": "v Sway Rate",
         "type": "Label",
         "data": {
          "version": 1,
@@ -2479,7 +2479,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v B Drift",
+        "name": "v Sway Drift",
         "type": "Label",
         "data": {
          "version": 1,
@@ -2548,7 +2548,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v B Mix",
+        "name": "v Sway Mix",
         "type": "Label",
         "data": {
          "version": 1,
@@ -2646,7 +2646,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "b B On",
+        "name": "b Sway On",
         "type": "Button",
         "data": {
          "version": 2,
@@ -2675,7 +2675,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v C Effect",
+        "name": "v Halo Effect",
         "type": "Label",
         "data": {
          "version": 1,
@@ -2803,7 +2803,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v C Amount",
+        "name": "v Halo Amount",
         "type": "Label",
         "data": {
          "version": 1,
@@ -2872,7 +2872,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v C Time",
+        "name": "v Halo Time",
         "type": "Label",
         "data": {
          "version": 1,
@@ -2941,7 +2941,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v C Drift",
+        "name": "v Halo Drift",
         "type": "Label",
         "data": {
          "version": 1,
@@ -3010,7 +3010,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v C Mix",
+        "name": "v Halo Mix",
         "type": "Label",
         "data": {
          "version": 1,
@@ -3108,7 +3108,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "b C On",
+        "name": "b Halo On",
         "type": "Button",
         "data": {
          "version": 2,
@@ -3137,7 +3137,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v D Effect",
+        "name": "v Grain Effect",
         "type": "Label",
         "data": {
          "version": 1,
@@ -3265,7 +3265,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v D Amount",
+        "name": "v Grain Amount",
         "type": "Label",
         "data": {
          "version": 1,
@@ -3334,7 +3334,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v D Tone",
+        "name": "v Grain Tone",
         "type": "Label",
         "data": {
          "version": 1,
@@ -3403,7 +3403,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v D Drift",
+        "name": "v Grain Drift",
         "type": "Label",
         "data": {
          "version": 1,
@@ -3472,7 +3472,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v D Mix",
+        "name": "v Grain Mix",
         "type": "Label",
         "data": {
          "version": 1,
@@ -3570,7 +3570,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "b D On",
+        "name": "b Grain On",
         "type": "Button",
         "data": {
          "version": 2,
@@ -9535,7 +9535,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v A Level",
+        "name": "v Ember Level",
         "type": "Label",
         "data": {
          "version": 1,
@@ -9601,7 +9601,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v B Level",
+        "name": "v Sway Level",
         "type": "Label",
         "data": {
          "version": 1,
@@ -9667,7 +9667,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v C Level",
+        "name": "v Halo Level",
         "type": "Label",
         "data": {
          "version": 1,
@@ -9733,7 +9733,7 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "v D Level",
+        "name": "v Grain Level",
         "type": "Label",
         "data": {
          "version": 1,
