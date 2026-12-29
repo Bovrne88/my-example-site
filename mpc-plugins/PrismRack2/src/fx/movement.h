@@ -108,10 +108,11 @@ class Phaser : public Effect
 {
 public:
     void reset() override { for (auto& c : c_) c = Ch(); lfo_.seed(47); }
+    static float speed(float rate, const FxEnv& e) { return rateOf(rate, e) * (e.sync ? 1.0f : 0.6f); }      // sweeps per second, also what the display shows
     static float stages(float a) { return 2.0f + 10.0f * clampv(a, 0.0f, 1.0f); }
     void control(float a, float rate, float drift, const FxEnv& e, int n) override
     {
-        const float hz = rateOf(rate, e) * (e.sync ? 1.0f : 0.6f); float ph = 0; const bool lk = lockPhase(rate, e, ph);
+        const float hz = speed(rate, e); float ph = 0; const bool lk = lockPhase(rate, e, ph);
         lfo_.control(hz, drift, sr_, n, lk, ph);
         depth_ = (0.40f + 0.60f * smooth01(a * 1.5f)) * lfo_.depth;
         fb_ = 0.80f * smooth01((a - 0.20f) / 0.80f);
@@ -157,7 +158,7 @@ public:
         }
     }
     void amountText(float v, char* o, size_t n) const override { std::snprintf(o, n, "%d STAGES", 2 * (int)std::lround(0.5f * stages(v))); }
-    bool mainText(float v, const FxEnv& e, char* o, size_t n) const override { rateText(v, e, o, n); return true; }
+    bool mainText(float v, const FxEnv& e, char* o, size_t n) const override { if (e.sync) rateText(v, e, o, n); else fmtHz(o, n, speed(v, e)); return true; }
 private:
     struct Ch { float z[12] = {}, fb = 0, g = -0.9f; };
     Ch c_[2]; DriftLfo lfo_; float depth_ = 0.5f, fb_ = 0, wet_ = 1, mixUp_ = 0, base_ = 200, span_ = 4.5f; int lo_ = 1;

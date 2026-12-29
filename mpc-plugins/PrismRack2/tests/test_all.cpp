@@ -199,6 +199,13 @@ static void accuracy()
     {
         Rig r; r.only(2, 4, 100, t, 0, 50); const auto o = play(r, 3.0f, sine(880, 0.3f)); const double want = 880 * (double)Reverse::speed(t * 0.01f); const float on = tone(o, 60000, 16384, want), off = tone(o, 60000, 16384, want * 1.3); std::snprintf(b, sizeof b, "REVERSE at %.0f%%: 880 Hz comes back at %.0f Hz (%.0f dB clear)", (double)t, want, (double)(dbf(on) - dbf(off))); check(on > 0.05f && on > off * 8, b);
     }
+    for (float knob : {55.0f, 75.0f})                                        // count the sweeps of a held tone, compare with the display
+    {
+        Rig r; r.only(1, 2, 0, knob, 0); r.p.set(kSync, 0); const auto o = play(r, 21.0f, sine(700, 0.3f)); std::vector<float> lv; for (size_t w = 44100; w + 441 < o.size() / 2; w += 441) { float m = 0; for (size_t i = 0; i < 441; ++i) m = std::max(m, std::fabs(o[(w + i) * 2])); lv.push_back(m); }
+        double best = 0, bv = 0, mean = 0; for (float v : lv) mean += v; mean /= (double)lv.size();
+        for (double f = 0.05; f < 6; f += 0.005) { double c = 0, q = 0; for (int h = 1; h <= 2; ++h) { double x = 0, y = 0; for (size_t i = 0; i < lv.size(); ++i) { const double w = 6.283185307 * f * h * (double)i * 0.01; x += (lv[i] - mean) * std::cos(w); y += (lv[i] - mean) * std::sin(w); } (h == 1 ? c : q) = std::sqrt(x * x + y * y); } if (c + 0.5 * q > bv) { bv = c + 0.5 * q; best = f; } }
+        std::string t; r.p.formatValue(pp(1, kMain), knob, t); const double shown = std::atof(t.c_str()); std::snprintf(b, sizeof b, "PHASER shows %s, sweeps %.2f times a second", t.c_str(), best); check(std::min(std::fabs(best / shown - 1), std::fabs(best / shown / 2 - 1)) < 0.08, b);
+    }
     for (float a : {0.0f, 50.0f, 100.0f})                                    // a phaser has one notch per two stages
     {
         Rig r; r.only(1, 2, a, 0, 0); const auto o = play(r, 2.2f, [&](long k) { return k == 44100 ? 0.9f : 0.0f; }); int notches = 0; std::vector<float> h; for (double f = 60; f < 16000; f *= 1.02) { double c = 0, s = 0; for (size_t i = 0; i < 6000; ++i) { const double w = 6.283185307 * f * (double)i / SR, e = std::exp(-(double)i / 700.0) * o[(44100 + i) * 2]; c += e * std::cos(w); s += e * std::sin(w); } h.push_back((float)std::sqrt(c * c + s * s)); }
