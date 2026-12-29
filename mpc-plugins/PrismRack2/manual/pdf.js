@@ -1,0 +1,3 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:816,height:1056}});await p.goto('file://'+process.argv[2]);await p.evaluate(()=>document.fonts.ready);
+const r=await p.evaluate(()=>[...document.querySelectorAll('section')].map((s,i)=>{const b=s.getBoundingClientRect();let m=0;s.querySelectorAll('*').forEach(e=>{m=Math.max(m,e.getBoundingClientRect().bottom-b.top)});return [i+1,Math.round(m),Math.round(b.height)]}));
+console.log('page, content bottom, height:',r.map(x=>x.join('/')).join('  '));await p.pdf({path:process.argv[3],preferCSSPageSize:true,printBackground:true,outline:true,tagged:true});await b.close()})()
